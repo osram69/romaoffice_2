@@ -12,7 +12,10 @@ export const token = () => randomBytes(32).toString("hex");
 export { hashPassword };
 
 export type StaffRole = "admin" | "operatore" | "commercialista";
-export type StaffUser = { id: string; username: string; role: StaffRole; mustChangePassword: boolean };
+export type StaffUser = { id: string; username: string; role: StaffRole; mustChangePassword: boolean; /** Where the login code goes; null/absent: the password alone is enough. */ email?: string | null };
+
+/** Two-factor step: needs a registered email, and never applies to the accountant (commercialista). Users without an email log in with the password alone. */
+export const needsSecondFactor = (user: { role: StaffRole; email?: string | null }) => user.role !== "commercialista" && Boolean(user.email);
 
 export const PASSWORD_CHANGE_PATH = "/gestione-password-x9k2m7";
 
@@ -65,8 +68,9 @@ export async function login(username: string, password: string): Promise<StaffUs
   if (!user || !user.active) { await verifyPassword(password, null); return null; }
   const ok = await verifyPassword(password, user.passwordHash);
   if (!ok) return null;
-  await db.update(staffUsers).set({ lastLoginAt: new Date() }).where(eq(staffUsers.id, user.id));
-  return { id: user.id, username: user.username, role: user.role, mustChangePassword: user.mustChangePassword };
+  // With a second step the login is only complete after the emailed code (see staff-2fa.ts), which records the access time.
+  if (!needsSecondFactor(user)) await db.update(staffUsers).set({ lastLoginAt: new Date() }).where(eq(staffUsers.id, user.id));
+  return { id: user.id, username: user.username, role: user.role, mustChangePassword: user.mustChangePassword, email: user.email };
 }
 
 export async function createSession(userId: string) {

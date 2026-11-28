@@ -31,13 +31,15 @@ function passwordChoice(form: FormLike): { generate: true } | { generate: false;
   return { generate: false, password };
 }
 
-export function parseCreateInput(form: FormLike): Parsed<{ username: string; role: CreatableRole; generate: boolean; password?: string }> {
+export function parseCreateInput(form: FormLike): Parsed<{ username: string; role: CreatableRole; email: string; generate: boolean; password?: string }> {
   const rawUsername = text(form, "username");
   const role = text(form, "role");
   const choice = passwordChoice(form);
   if (!rawUsername || rawUsername.length > MAX_USERNAME_INPUT || !choice) return INVALID;
   if (!role || !(CREATABLE_ROLES as readonly string[]).includes(role)) return { ok: false, message: "Ruolo non valido." };
-  return { ok: true, username: normalizeUsername(rawUsername), role: role as CreatableRole, ...choice };
+  const email = text(form, "email") ?? "";
+  if (email.length > 254) return INVALID;
+  return { ok: true, username: normalizeUsername(rawUsername), role: role as CreatableRole, email, ...choice };
 }
 
 export function parseResetInput(form: FormLike): Parsed<{ targetId: string; generate: boolean; password?: string }> {
@@ -52,4 +54,17 @@ export function parseToggleInput(form: FormLike): Parsed<{ targetId: string; act
   const active = text(form, "active");
   if (!targetId || !UUID_PATTERN.test(targetId) || (active !== "true" && active !== "false")) return INVALID;
   return { ok: true, targetId, active: active === "true" };
+}
+
+export function parseEmailInput(form: FormLike): Parsed<{ targetId: string; email: string }> {
+  const targetId = text(form, "targetId");
+  const email = text(form, "email") ?? "";
+  if (!targetId || !UUID_PATTERN.test(targetId) || email.length > 254) return INVALID;
+  return { ok: true, targetId, email };
+}
+
+export function parseDeleteInput(form: FormLike): Parsed<{ targetId: string }> {
+  const targetId = text(form, "targetId");
+  if (!targetId || !UUID_PATTERN.test(targetId)) return INVALID;
+  return { ok: true, targetId };
 }

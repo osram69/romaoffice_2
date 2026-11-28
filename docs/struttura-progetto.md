@@ -148,3 +148,11 @@ Prima di intervenire conviene sapere che il repo segnala esplicitamente:
 ---
 
 Questo documento descrive lo stato del repository al momento della clonazione (2026-09-16). Se il codice cambia, va aggiornato di conseguenza.
+
+## Accesso al backend con 2FA (email)
+
+- Dopo username e password, chi ha un'**email registrata** (`staff_users.email`) riceve un codice di 6 cifre (valido 10 minuti, 5 tentativi, 3 invii, 60 s tra un invio e l'altro) e lo inserisce in `/gestione-tariffe-x9k2m7/login/codice` (6 riquadri, l'incolla riempie tutto). La sessione nasce solo con il codice giusto.
+- **Chi non ha l'email** entra con la sola password, come prima. Il **commercialista** non usa mai la 2FA, anche se ha un'email.
+- Le email si impostano dalla pagina *Utenti e password* (anche per gli admin) oppure con SQL: `UPDATE staff_users SET email = 'nome@esempio.it' WHERE username = '...';`. Dalla stessa pagina si possono eliminare gli utenti (non gli admin, né se stessi).
+- Tabelle: colonna `staff_users.email` e `staff_login_challenges`, create da `drizzle/0032_staff_email_2fa.sql` (**da eseguire su Supabase prima del deploy**).
+- L'invio usa lo stesso SMTP del sito: se l'email non parte, il login di chi ha l'email viene rifiutato con un messaggio.

@@ -1,10 +1,11 @@
 import { randomInt } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { staffUsers } from "@/db/schema";
+import { staffLoginChallenges, staffUsers } from "@/db/schema";
 import { hashPassword, verifyPassword } from "./customer-auth";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, passwordMeetsPolicy } from "./password-policy";
 import { revokeStaffSessions, type StaffRole } from "./staff-auth";
+import { normalizeStaffEmail } from "./staff-2fa";
 
 type Result = { ok: true } | { ok: false; message: string };
 
@@ -15,6 +16,7 @@ const ASSIGNABLE_ROLES: readonly string[] = ["operatore", "commercialista"];
 const POLICY_MESSAGE = `La password deve avere da ${PASSWORD_MIN_LENGTH} a ${PASSWORD_MAX_LENGTH} caratteri, con maiuscola, minuscola, numero e carattere speciale.`;
 const USERNAME_TAKEN_MESSAGE = "Nome utente già esistente.";
 const NOT_FOUND_MESSAGE = "Utente non trovato.";
+const INVALID_EMAIL_MESSAGE = "Indirizzo email non valido.";
 const NOT_ALLOWED_MESSAGE = "Operazione non consentita per questo utente.";
 
 export const normalizeUsername = (raw: string) => raw.trim().toLowerCase();
@@ -57,11 +59,12 @@ function isUniqueViolation(error: unknown): boolean {
   return false;
 }
 
-export async function listStaffUsers(): Promise<{ id: string; username: string; role: StaffRole; active: boolean; mustChangePassword: boolean; lastLoginAt: Date | null }[]> {
+export async function listStaffUsers(): Promise<{ id: string; username: string; email: string | null; role: StaffRole; active: boolean; mustChangePassword: boolean; lastLoginAt: Date | null }[]> {
   // Explicit column list: the password hash never leaves this module.
   return db.select({
     id: staffUsers.id,
     username: staffUsers.username,
+    email: staffUsers.email,
     role: staffUsers.role,
     active: staffUsers.active,
     mustChangePassword: staffUsers.mustChangePassword,
@@ -69,13 +72,15 @@ export async function listStaffUsers(): Promise<{ id: string; username: string; 
   }).from(staffUsers).orderBy(asc(staffUsers.username));
 }
 
-export async function createStaffUser(input: { username: string; role: "operatore" | "commercialista"; password: string }): Promise<{ ok: true; id: string } | { ok: false; message: string }> {
+export async function createStaffUser(input: { username: string; role: "operatore" | "commercialista"; password: string; email?: string | null }): Promise<{ ok: true; id: string } | { ok: false; message: string }> {
   // Callers can cast, so the role is checked at runtime too: admin accounts are never created from here.
   if (!ASSIGNABLE_ROLES.includes(input.role)) return { ok: false, message: "Ruolo non valido." };
   const username = normalizeUsername(input.username);
   const usernameError = validateUsername(username);
   if (usernameError) return { ok: false, message: usernameError };
   if (!passwordMeetsPolicy(input.password)) return { ok: false, message: POLICY_MESSAGE };
+  const email = input.email ? normalizeStaffEmail(input.email) : null;
+  if (input.email && !email) return { ok: false, message: INVALID_EMAIL_MESSAGE };
 
   const [existing] = await db.select({ id: staffUsers.id }).from(staffUsers).where(eq(staffUsers.username, username)).limit(1);
   if (existing) return { ok: false, message: USERNAME_TAKEN_MESSAGE };
@@ -87,6 +92,7 @@ export async function createStaffUser(input: { username: string; role: "operator
       role: input.role,
       active: true,
       mustChangePassword: true,
+      email,
     }).returning({ id: staffUsers.id });
     return { ok: true, id: created.id };
   } catch (error) {
@@ -158,4 +164,26 @@ export async function changeOwnPassword(userId: string, currentRawSession: strin
   if (updated.length === 0) return failure;
   await revokeStaffSessions(user.id, currentRawSession);
   return { ok: true };
+}
+
+/** Sets, changes or (empty value) removes the email that receives the login code. Allowed for every role, admins included. A pending code request is dropped. */
+export async function setStaffEmail(targetId: string, rawEmail: string): Promise<Result> {
+  if (!UUID_PATTERN.test(targetId)) return { ok: false, message: NOT_FOUND_MESSAGE };
+  const trimmed = rawEmail.trim();
+  const email = trimmed ? normalizeStaffEmail(trimmed) : null;
+  if (trimmed && !email) return { ok: false, message: INVALID_EMAIL_MESSAGE };
+  const updated = await db.update(staffUsers).set({ email }).where(eq(staffUsers.id, targetId)).returning({ id: staffUsers.id });
+  if (updated.length === 0) return { ok: false, message: NOT_FOUND_MESSAGE };
+  await db.delete(staffLoginChallenges).where(eq(staffLoginChallenges.userId, targetId));
+  return { ok: true };
+}
+
+/** Permanent deletion (sessions, unlocks and pending codes go with it). Refuses the actor's own account and admin targets. */
+export async function deleteStaffUser(actorId: string, targetId: string): Promise<Result> {
+  if (actorId === targetId) return { ok: false, message: "Non puoi eliminare il tuo stesso account." };
+  const target = await findTarget(targetId);
+  if (!target) return { ok: false, message: NOT_FOUND_MESSAGE };
+  if (target.role === "admin") return { ok: false, message: NOT_ALLOWED_MESSAGE };
+  const deleted = await db.delete(staffUsers).where(and(eq(staffUsers.id, target.id), eq(staffUsers.role, target.role))).returning({ id: staffUsers.id });
+  return deleted.length === 0 ? { ok: false, message: NOT_FOUND_MESSAGE } : { ok: true };
 }

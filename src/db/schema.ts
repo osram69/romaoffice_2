@@ -209,6 +209,8 @@ export const staffUsers = pgTable("staff_users", {
   mustChangePassword: boolean("must_change_password").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+  // Where the login code (two-factor step) is sent. Null: the user still logs in with the password alone.
+  email: text("email"),
 });
 export const staffSessions = pgTable("staff_sessions", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -216,6 +218,16 @@ export const staffSessions = pgTable("staff_sessions", {
   tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+// Password accepted, code emailed, session not created yet. The cookie holds the raw token; only its hash is stored.
+export const staffLoginChallenges = pgTable("staff_login_challenges", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => staffUsers.id, { onDelete: "cascade" }),
+  tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(), codeHash: text("code_hash").notNull(),
+  nextPath: text("next_path").notNull().default(""),
+  attempts: integer("attempts").notNull().default(0), sends: integer("sends").notNull().default(1),
+  sentAt: timestamp("sent_at", { withTimezone: true }).defaultNow().notNull(), expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  consumedAt: timestamp("consumed_at", { withTimezone: true }), createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
 // Encrypted accounting area ("Contabilità"): sections hold files that are stored AES-256-GCM encrypted on disk.

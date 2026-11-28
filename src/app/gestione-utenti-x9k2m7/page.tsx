@@ -12,6 +12,7 @@ export default async function UtentiPage() {
   const users: PanelUser[] = rows.map(row => ({
     id: row.id,
     username: row.username,
+    email: row.email ?? "",
     role: row.role,
     active: row.active,
     mustChangePassword: row.mustChangePassword,
@@ -22,7 +23,7 @@ export default async function UtentiPage() {
     <GestioneShell role={admin.role} active="utenti" username={admin.username}>
       <h1 className="gestione-h1" style={{ marginBottom: 8 }}>Utenti e password</h1>
       <p style={{ fontSize: 12, color: "#666", marginTop: -4, marginBottom: 20 }}>
-        Crea gli accessi di operatori e commercialista e reimposta le loro password. Gli account non si cancellano: si disattivano.
+        Crea gli accessi di operatori e commercialista e reimposta le loro password. Puoi disattivare un account (si riattiva) o eliminarlo in modo definitivo. Con un&apos;email registrata l&apos;accesso richiede anche un codice inviato a quell&apos;indirizzo (non per il commercialista).
         Il commercialista vede solo la pagina di download della contabilità.
       </p>
       <UserAdminPanel users={users} />
