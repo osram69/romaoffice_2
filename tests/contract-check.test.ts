@@ -14,14 +14,14 @@ async function templateText(name: string) {
 test("the reference documents match their own reference, and the right one is recognised", async () => {
   const std = checkContract(ref, await templateText("contratto-domiciliazione-riferimento.pdf"));
   assert.ok(!std.noText && std.template === "standard" && std.findings.length === 0 && std.ok === std.total, "standard");
-  const agg = checkContract(ref, await templateText("contratto-domiciliazione-aggiuntiva.pdf"));
+  const agg = checkContract(ref, await templateText("contratto-domiciliazione-aggiuntiva-riferimento.pdf"));
   assert.ok(!agg.noText && agg.template === "aggiuntiva" && agg.findings.length === 0, "aggiuntiva");
 });
 
 test("the reference JSON is up to date with the template PDFs (run scripts/build-contract-reference.ts if this fails)", async () => {
   const { buildReferenceChunks } = await import("@/lib/contract-check");
   assert.deepEqual(buildReferenceChunks(await templateText("contratto-domiciliazione-riferimento.pdf")), ref.standard);
-  assert.deepEqual(buildReferenceChunks(await templateText("contratto-domiciliazione-aggiuntiva.pdf")), ref.aggiuntiva);
+  assert.deepEqual(buildReferenceChunks(await templateText("contratto-domiciliazione-aggiuntiva-riferimento.pdf")), ref.aggiuntiva);
 });
 
 test("customer data, the fee and the start date may differ without any warning", async () => {

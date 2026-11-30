@@ -17,7 +17,7 @@ async function chunksOf(file: string) {
 
 (async () => {
   const dir = "src/assets/contract";
-  const set: ReferenceSet = { standard: await chunksOf(`${dir}/contratto-domiciliazione-riferimento.pdf`), aggiuntiva: await chunksOf(`${dir}/contratto-domiciliazione-aggiuntiva.pdf`) };
+  const set: ReferenceSet = { standard: await chunksOf(`${dir}/contratto-domiciliazione-riferimento.pdf`), aggiuntiva: await chunksOf(`${dir}/contratto-domiciliazione-aggiuntiva-riferimento.pdf`) };
   writeFileSync(`${dir}/contract-reference.json`, JSON.stringify(set, null, 1) + "\n");
   console.log(`standard: ${set.standard.length} blocchi, aggiuntiva: ${set.aggiuntiva.length} blocchi`);
 })();
