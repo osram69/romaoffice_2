@@ -74,7 +74,7 @@ function UploadRow({ id, docType, label, present, onChange, onBusyChange }: { id
   );
 }
 
-export function DomDocumentUploads({ id, presenzaFile: initialPresenzaFile, onUploadingChange, hasClientSigned = false, hasClientDoc = false }: { id: number; presenzaFile: number; onUploadingChange?: (uploading: boolean) => void; hasClientSigned?: boolean; hasClientDoc?: boolean }) {
+export function DomDocumentUploads({ id, presenzaFile: initialPresenzaFile, onUploadingChange, hasClientSigned = false, hasClientDoc = false, checkClauses = false }: { id: number; presenzaFile: number; onUploadingChange?: (uploading: boolean) => void; hasClientSigned?: boolean; hasClientDoc?: boolean; checkClauses?: boolean }) {
   const [presenzaFile, setPresenzaFile] = useState(initialPresenzaFile);
   const [contractFile, setContractFile] = useState<File | null>(null);
   const [processing, setProcessing] = useState(false);
@@ -131,6 +131,7 @@ export function DomDocumentUploads({ id, presenzaFile: initialPresenzaFile, onUp
           onClose={() => setProcessing(false)}
           onUploaded={setPresenzaFile}
           clientDocAvailable={hasClientDoc}
+          checkClauses={checkClauses}
         />
       )}
     </div>

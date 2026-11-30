@@ -1,0 +1,65 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { checkContract, contentText, extractPageLines, wordDiff, type ReferenceSet } from "@/lib/contract-check";
+import reference from "../src/assets/contract/contract-reference.json";
+
+const ref = reference as unknown as ReferenceSet;
+async function templateText(name: string) {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(readFileSync(`src/assets/contract/${name}`)), useSystemFonts: true, verbosity: 0 }).promise;
+  return contentText(await extractPageLines(doc as never));
+}
+
+test("the untouched templates match their own reference, and the right one is recognised", async () => {
+  const std = checkContract(ref, await templateText("contratto-domiciliazione.pdf"));
+  assert.ok(!std.noText && std.template === "standard" && std.findings.length === 0 && std.ok === std.total, "standard");
+  const agg = checkContract(ref, await templateText("contratto-domiciliazione-aggiuntiva.pdf"));
+  assert.ok(!agg.noText && agg.template === "aggiuntiva" && agg.findings.length === 0, "aggiuntiva");
+});
+
+test("the reference JSON is up to date with the template PDFs (run scripts/build-contract-reference.ts if this fails)", async () => {
+  const { buildReferenceChunks } = await import("@/lib/contract-check");
+  assert.deepEqual(buildReferenceChunks(await templateText("contratto-domiciliazione.pdf")), ref.standard);
+  assert.deepEqual(buildReferenceChunks(await templateText("contratto-domiciliazione-aggiuntiva.pdf")), ref.aggiuntiva);
+});
+
+test("customer data, the fee and the start date may differ without any warning", async () => {
+  let t = await templateText("contratto-domiciliazione.pdf");
+  t = t.replace(/(10\. DURATA\s+)Il servizio di domiciliazione avrà durata di \d+ mesi a partire dalla data del [\d/]+\./, "$1Il servizio di domiciliazione avrà durata di 24 mesi a partire dalla data del 05/01/2027.");
+  t = t.replace(/(9\. CANONE\s+)Il canone[^]*?(I pagamenti andranno)/, "$1Il canone per il primo periodo è di 470,25 + IVA. Al rinnovo 550,00 + IVA. $2");
+  const r = checkContract(ref, t);
+  assert.ok(!r.noText && r.findings.length === 0);
+});
+
+test("a changed number, a removed sentence and an added sentence are all reported", async () => {
+  const base = await templateText("contratto-domiciliazione.pdf");
+  const changed = checkContract(ref, base.replace("preavviso di 30 giorni anticipati", "preavviso di 5 giorni anticipati"));
+  assert.ok(!changed.noText && changed.findings.length === 1 && changed.findings[0].kind === "changed");
+  assert.ok(changed.findings[0].diff.some(d => d.kind === "del" && /30/.test(d.text)) && changed.findings[0].diff.some(d => d.kind === "add" && /5/.test(d.text)));
+
+  const sentence = "Nulla potrà essere preteso dal CLIENTE relativamente ai canoni già versati e/o relativamente al periodo non goduto.";
+  assert.ok(base.includes(sentence), "test sentence exists in the template");
+  const removed = checkContract(ref, base.replace(sentence, ""));
+  assert.ok(!removed.noText && removed.findings.length >= 1 && removed.findings.some(f => f.diff.some(d => d.kind === "del" && /preteso/.test(d.text))));
+
+  const added = checkContract(ref, base.replace(sentence, `${sentence} Il DOMICILIATARIO rimborserà ogni canone versato in caso di recesso anticipato.`));
+  assert.ok(!added.noText && added.findings.some(f => /rimborser/.test(f.found)));
+});
+
+test("spacing, line breaks, hyphenation, quotes and letter case do not count as changes", async () => {
+  const base = await templateText("contratto-domiciliazione.pdf");
+  const noisy = base.replace(/ il /g, "   il\n").replace(/domiciliazione/g, "domicilia-\nzione").replace(/’/g, "'");
+  const r = checkContract(ref, noisy);
+  assert.ok(!r.noText && r.findings.length === 0);
+});
+
+test("a PDF without text (a scan) is reported as not checkable", () => {
+  const r = checkContract(ref, "pagina 1 pagina 2");
+  assert.ok(r.noText);
+});
+
+test("word diff marks removed and added words", () => {
+  const parts = wordDiff("entro 30 giorni dalla data", "entro 10 giorni dalla data");
+  assert.deepEqual(parts.filter(p => p.kind !== "same").map(p => `${p.kind}:${p.text}`), ["add:10", "del:30"]);
+});

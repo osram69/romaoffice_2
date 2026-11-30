@@ -1,5 +1,6 @@
 "use client";
 import { fetchClientUpload } from "@/lib/client-upload-fetch";
+import { checkContract, contentText, extractPageLines, type CheckReport } from "@/lib/contract-check";
 import { useEffect, useRef, useState } from "react";
 import { PenLine, Trash2, Undo2 } from "lucide-react";
 import { PDFDocument } from "pdf-lib";
@@ -93,7 +94,7 @@ function findPage(lanes: Lanes, id: string): { page: ContractPage; lane: Lane } 
   return null;
 }
 
-export function ContractProcessorPanel({ clientId, file, onClose, onUploaded, clientDocAvailable = false }: { clientId: number; file: File; onClose: () => void; onUploaded: (presenzaFile: number) => void; clientDocAvailable?: boolean }) {
+export function ContractProcessorPanel({ clientId, file, onClose, onUploaded, clientDocAvailable = false, checkClauses = false }: { clientId: number; file: File; onClose: () => void; onUploaded: (presenzaFile: number) => void; clientDocAvailable?: boolean; checkClauses?: boolean }) {
   const [lanes, setLanes] = useState<Lanes>(EMPTY_LANES);
   const [dragId, setDragId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -109,6 +110,8 @@ export function ContractProcessorPanel({ clientId, file, onClose, onUploaded, cl
   // Contract saved from the original PDF pages (no compression); the slider then only affects the other documents.
   const [contractOriginal, setContractOriginal] = useState(true);
   const sourcesRef = useRef<SourcePdf[]>([]);
+  // "Verifica clausole": compares the text of the uploaded contract with the template (sede legale only).
+  const [clauseCheck, setClauseCheck] = useState<{ running: boolean; report: CheckReport | null; error: string }>({ running: false, report: null, error: "" });
   const [zoomedPageId, setZoomedPageId] = useState<string | null>(null);
   const [thumbWidth, setThumbWidth] = useState(76);
   // Pages the operator removed (a stack, so "Ripristina" brings back the most recent first).
@@ -202,6 +205,21 @@ export function ContractProcessorPanel({ clientId, file, onClose, onUploaded, cl
     } finally {
       setAdding(false);
       if (addInputRef.current) addInputRef.current.value = "";
+    }
+  }
+
+  async function verifyClauses() {
+    const source = sourcesRef.current[0];
+    if (!source) return;
+    setClauseCheck({ running: true, report: null, error: "" });
+    try {
+      const pdfjs = await loadPdfjs();
+      const doc = await pdfjs.getDocument({ data: new Uint8Array(source.bytes.slice(0)) }).promise;
+      const text = contentText(await extractPageLines(doc as never));
+      const reference = (await import("@/assets/contract/contract-reference.json")).default;
+      setClauseCheck({ running: false, report: checkContract(reference as never, text), error: "" });
+    } catch (error) {
+      setClauseCheck({ running: false, report: null, error: error instanceof Error ? error.message : String(error) });
     }
   }
 
@@ -541,6 +559,11 @@ export function ContractProcessorPanel({ clientId, file, onClose, onUploaded, cl
                   <button type="button" className="gestione-btn gestione-btn-outline" disabled={adding || processing} onClick={() => addInputRef.current?.click()}>
                     {adding ? "Lettura in corso..." : "Aggiungi PDF in coda"}
                   </button>
+                  {checkClauses && (
+                    <button type="button" className="gestione-btn gestione-btn-outline" style={{ marginLeft: 6 }} disabled={loading || processing || clauseCheck.running} onClick={verifyClauses} title="Confronta le clausole del contratto caricato con quelle del nostro modello e segnala le differenze">
+                      {clauseCheck.running ? "Verifica in corso..." : "Verifica clausole"}
+                    </button>
+                  )}
                   {clientDocAvailable && (
                     <button type="button" className="gestione-btn gestione-btn-outline" style={{ marginLeft: 6 }} disabled={adding || processing || loading} onClick={addClientDoc} title="Documento dell'amministratore caricato dal cliente nell'Area Clienti">
                       Aggiungi il documento amministratore del cliente
@@ -553,6 +576,46 @@ export function ContractProcessorPanel({ clientId, file, onClose, onUploaded, cl
                   </button>
                 )}
               </div>
+
+              {(clauseCheck.report || clauseCheck.error) && (
+                <div style={{ border: "1px solid #dde1e6", borderRadius: 6, padding: 12, margin: "10px 0", background: "#fff", fontSize: 13 }}>
+                  {clauseCheck.error && <div style={{ color: "red" }}>Verifica non riuscita: {clauseCheck.error}</div>}
+                  {clauseCheck.report?.noText && <div style={{ color: "#8a5a00", fontWeight: 600 }}>Questo PDF non contiene testo selezionabile (probabilmente è una scansione): le clausole non si possono confrontare. Controllale a vista, oppure chiedi il PDF esportato direttamente da Word.</div>}
+                  {clauseCheck.report && !clauseCheck.report.noText && (() => {
+                    const r = clauseCheck.report;
+                    const label = r.template === "aggiuntiva" ? "modello “aggiuntiva”" : "modello standard";
+                    return (
+                      <>
+                        <div style={{ fontWeight: 700, color: r.findings.length ? "#b02a37" : "#176b43" }}>
+                          {r.findings.length
+                            ? `Trovate ${r.findings.length + r.truncated} differenze rispetto al ${label} (${r.ok} blocchi su ${r.total} identici)`
+                            : `Clausole identiche al ${label}: ${r.ok} blocchi di testo verificati su ${r.total}`}
+                        </div>
+                        <div style={{ color: "#666", margin: "2px 0 8px" }}>Confrontati i punti da 1 a 20 e l’accettazione ex art. 1341. Non sono controllati i dati delle parti, il canone (punto 9), la decorrenza e la durata (punto 10), le firme e gli allegati.</div>
+                        {r.findings.map((f, i) => (
+                          <div key={i} style={{ borderTop: "1px solid #eee", padding: "8px 0" }}>
+                            <div style={{ fontWeight: 700 }}>
+                              {f.section}{f.label ? ` — punto ${f.label}` : ""}{" "}
+                              <span style={{ fontWeight: 600, color: f.kind === "inserted" ? "#8a5a00" : "#b02a37" }}>
+                                ({f.kind === "changed" ? "testo modificato" : f.kind === "missing" ? "testo mancante" : "testo aggiunto"})
+                              </span>
+                            </div>
+                            <div style={{ lineHeight: 1.55, marginTop: 3 }}>
+                              {f.kind === "missing"
+                                ? <span style={{ color: "#b02a37", textDecoration: "line-through" }}>{f.reference}</span>
+                                : f.diff.map((d, j) => (
+                                  <span key={j} style={d.kind === "del" ? { color: "#b02a37", textDecoration: "line-through" } : d.kind === "add" ? { color: "#176b43", background: "#e2f4ea", fontWeight: 600 } : { color: "#777" }}>{d.text}{" "}</span>
+                                ))}
+                            </div>
+                          </div>
+                        ))}
+                        {r.truncated > 0 && <div style={{ color: "#666" }}>…e altre {r.truncated} differenze non mostrate.</div>}
+                        {r.findings.length > 0 && <div style={{ color: "#666", marginTop: 6 }}>Legenda: <span style={{ color: "#b02a37", textDecoration: "line-through" }}>testo del nostro modello assente</span> · <span style={{ color: "#176b43", background: "#e2f4ea" }}>testo presente nel PDF del cliente e non nel modello</span>.</div>}
+                      </>
+                    );
+                  })()}
+                </div>
+              )}
 
               <div className="contract-proc-lane" onDragOver={e => e.preventDefault()} onDrop={() => handleDrop("unassigned", lanes.unassigned.length)}>
                 <div className="contract-proc-lane-title">Pagine da assegnare ({lanes.unassigned.length})</div>

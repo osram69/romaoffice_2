@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from "react";
 import type { InferSelectModel } from "drizzle-orm";
 import type { domClients } from "@/db/schema";
-import { cleanText } from "@/lib/dom-status";
+import { cleanText, isPostale } from "@/lib/dom-status";
 import { DomDocumentUploads } from "./DomDocumentUploads";
 import { AreaClientiPasswordReset } from "./AreaClientiPasswordReset";
 import { runWithFeedback } from "./Toaster";
@@ -141,7 +141,7 @@ export function DomForm({ client, action, deleteAction, onClose, capofile = [] }
           </tbody>
         </table>
 
-        {client && <DomDocumentUploads id={client.id} presenzaFile={client.presenzaFile} onUploadingChange={setUploading} hasClientSigned={!!client.contrattoClienteAt} hasClientDoc={!!client.docAmmClienteAt} />}
+        {client && <DomDocumentUploads id={client.id} presenzaFile={client.presenzaFile} onUploadingChange={setUploading} hasClientSigned={!!client.contrattoClienteAt} hasClientDoc={!!client.docAmmClienteAt} checkClauses={!isPostale(client)} />}
 
         {client && (
           <div style={{ marginTop: 10 }}>
