@@ -5,7 +5,9 @@ import { contabUnlocks, staffSessions, staffUsers } from "@/db/schema";
 import { CustomerError, hashPassword, limit, verifyPassword } from "./customer-auth";
 
 export const STAFF_SESSION_COOKIE = "ros_staff_session";
-export const STAFF_SESSION_SECONDS = 60 * 60 * 8;
+// A backend login lasts 6 days, so the email code (2FA) is asked about once a week. It is a fixed lifetime from the
+// login (not renewed by use) and logging out, or deactivating the user, ends it at once.
+export const STAFF_SESSION_SECONDS = 60 * 60 * 24 * 6;
 
 export const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 export const token = () => randomBytes(32).toString("hex");
