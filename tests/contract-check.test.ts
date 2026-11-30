@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkContract, contentText, extractPageLines, wordDiff, type ReferenceSet } from "@/lib/contract-check";
+import { checkContract, compactDiff, contentText, extractPageLines, wordDiff, type ReferenceSet } from "@/lib/contract-check";
 import reference from "../src/assets/contract/contract-reference.json";
 
 const ref = reference as unknown as ReferenceSet;
@@ -62,4 +62,20 @@ test("a PDF without text (a scan) is reported as not checkable", () => {
 test("word diff marks removed and added words", () => {
   const parts = wordDiff("entro 30 giorni dalla data", "entro 10 giorni dalla data");
   assert.deepEqual(parts.filter(p => p.kind !== "same").map(p => `${p.kind}:${p.text}`), ["add:10", "del:30"]);
+});
+
+test("the letterhead glued into the middle of a sentence at a page break is not a difference", async () => {
+  const base = await templateText("contratto-domiciliazione-riferimento.pdf");
+  const head = "ROMAOFFICESHARING UFFICI ARREDATI ROMAOFFICESHARING by CUBE Engineering S.r.l. -  Via Venti Settembre 118 – 00187 Roma - info@romaofficesharing.it Tel. 06 21 11.6268  - Fax. 06 56 56 6783  – www.romaofficesharing.it N. ISCR. REG. IMPR. ROMA / C.F. / P. IVA: 12870461006  - REA: RM-1406493 - cubeng@pec.it";
+  const glued = base.replace("verranno calcolati", `verranno ${head} 3 calcolati`).replace("il DOMICILIATARIO è espressamente", `il DOMICILIATARIO è espressamente CUBE Engineering S.r.l. Via Venti Settembre 118 00187 Roma info@romaofficesharing.it N. ISCR. REG. IMPR. ROMA C.F. P. IVA: 12870461006 REA: RM-1406493 cubeng@pec.it`);
+  assert.notEqual(glued, base);
+  const r = checkContract(ref, glued);
+  assert.ok(!r.noText && r.findings.every(f => !/CUBE Engineering/i.test(f.found + f.reference)), "no letterhead in any finding");
+});
+
+test("compactDiff keeps only the context around the changes", () => {
+  const parts = wordDiff("uno due tre quattro cinque sei sette otto nove dieci undici dodici tredici quattordici quindici sedici 30 giorni diciassette diciotto diciannove venti ventuno ventidue ventitre ventiquattro venticinque ventisei", "uno due tre quattro cinque sei sette otto nove dieci undici dodici tredici quattordici quindici sedici 5 giorni diciassette diciotto diciannove venti ventuno ventidue ventitre ventiquattro venticinque ventisei");
+  const text = compactDiff(parts).map(p => p.text).join(" ");
+  assert.match(text, /^… /);
+  assert.ok(!/\buno\b/.test(text) && /sedici/.test(text) && /diciassette/.test(text));
 });

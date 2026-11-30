@@ -59,7 +59,8 @@ export function contentText(pages: string[][]): string {
 const isHeadingWord = (w: string) => /^[A-ZÀ-Ý][A-ZÀ-Ý'’\/\-–,]+$/.test(w) || w === "E" || w === "/";
 
 /** Cuts the template text into the segments to compare and those into chunks of ~30 words labelled with their clause. */
-export function buildReferenceChunks(text: string): RefChunk[] {
+export function buildReferenceChunks(rawText: string): RefChunk[] {
+  const text = stripLetterhead(words(rawText)).join(" "); // the letterhead may be glued into the text at a page break
   const start = text.search(/1\.\s*ELEZIONE DI DOMICILIO/);
   const letto = text.search(/Letto approvato e sottoscritto/);
   const art1341 = text.search(/Ai sensi dell.art\. 1341/);
@@ -99,9 +100,31 @@ export function buildReferenceChunks(text: string): RefChunk[] {
   return chunks;
 }
 
+// The letterhead printed at the top of every page. Some PDFs glue it into the middle of a sentence (the text of the page
+// before and after it runs on), so it is removed wherever it appears; a split into lines, dashes or slashes make no difference.
+const LETTERHEAD = [
+  "romaofficesharingufficiarredati", "romaofficesharingby",
+  "cubeengineeringsrlviaventisettembre11800187romainforomaofficesharingit",
+  "tel0621116268fax0656566783wwwromaofficesharingit",
+  "niscrregimprromacfpiva12870461006rearm1406493cubengpecit",
+];
+export function stripLetterhead(ws: string[]): string[] {
+  const out: string[] = []; let i = 0;
+  while (i < ws.length) {
+    let skip = 0;
+    for (const piece of LETTERHEAD) {
+      let acc = ""; let j = i;
+      while (j < ws.length && acc.length < piece.length) { acc += normalize(ws[j]); j++; if (!piece.startsWith(acc)) break; }
+      if (acc === piece) { skip = j - i; break; }
+    }
+    if (skip) i += skip; else out.push(ws[i++]);
+  }
+  return out;
+}
+
 type Mapped = { n: string; start: number[]; end: number[]; raw: string[] };
 function mapUpload(text: string): Mapped {
-  const raw = words(text); let n = ""; const start: number[] = []; const end: number[] = [];
+  const raw = stripLetterhead(words(text)); let n = ""; const start: number[] = []; const end: number[] = [];
   for (const w of raw) { start.push(n.length); n += normalize(w); end.push(n.length); }
   return { n, start, end, raw };
 }
@@ -110,6 +133,19 @@ function rawBetween(m: Mapped, a: number, b: number, maxWords: number): string {
   const out: string[] = [];
   for (let i = 0; i < m.raw.length && out.length < maxWords; i++) if (m.end[i] > a && m.start[i] < b && m.end[i] > m.start[i]) out.push(m.raw[i]);
   return out.join(" ");
+}
+
+/** Shows only the changes with a few words of context around them ("…" for what is left out). */
+export function compactDiff(parts: DiffPart[], context = 8): DiffPart[] {
+  return parts.map((part, index) => {
+    if (part.kind !== "same") return part;
+    const ws = words(part.text); const first = index === 0; const last = index === parts.length - 1;
+    // the words kept before the next change (end of this run) and after the previous one (start of this run)
+    const keepStart = first ? 0 : context, keepEnd = last ? 0 : context;
+    if (ws.length <= keepStart + keepEnd + 2) return part;
+    const pieces = [...(keepStart ? [ws.slice(0, keepStart).join(" ")] : []), "…", ...(keepEnd ? [ws.slice(ws.length - keepEnd).join(" ")] : [])];
+    return { kind: "same" as const, text: pieces.join(" ") };
+  });
 }
 
 /** Word-level difference (LCS) between the reference and what was found, comparing words without punctuation or case. */

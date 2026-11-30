@@ -1,6 +1,6 @@
 "use client";
 import { fetchClientUpload } from "@/lib/client-upload-fetch";
-import { checkContract, contentText, extractPageLines, type CheckReport } from "@/lib/contract-check";
+import { checkContract, compactDiff, contentText, extractPageLines, type CheckReport } from "@/lib/contract-check";
 import { useEffect, useRef, useState } from "react";
 import { PenLine, Trash2, Undo2 } from "lucide-react";
 import { PDFDocument } from "pdf-lib";
@@ -603,7 +603,7 @@ export function ContractProcessorPanel({ clientId, file, onClose, onUploaded, cl
                             <div style={{ lineHeight: 1.55, marginTop: 3 }}>
                               {f.kind === "missing"
                                 ? <span style={{ color: "#b02a37", textDecoration: "line-through" }}>{f.reference}</span>
-                                : f.diff.map((d, j) => (
+                                : compactDiff(f.diff).map((d, j) => (
                                   <span key={j} style={d.kind === "del" ? { color: "#b02a37", textDecoration: "line-through" } : d.kind === "add" ? { color: "#176b43", background: "#e2f4ea", fontWeight: 600 } : { color: "#777" }}>{d.text}{" "}</span>
                                 ))}
                             </div>
