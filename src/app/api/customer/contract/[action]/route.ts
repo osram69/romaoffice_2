@@ -63,7 +63,7 @@ export async function POST(req: NextRequest, { params }: Props) {
       const name = client.ragioneSociale;
       const text = `Il cliente ${name} ha caricato dall'Area Clienti il contratto stampato e firmato.\n\nIl file è anche disponibile nella scheda della società (Allegati PDF → “Contratto firmato dal cliente”). Per completare: apri "Carica e processa", aggiungi la firma del domiciliatario e carica il documento come Contratto.`;
       const html = `<p>Il cliente <b>${escapeHtml(name)}</b> ha caricato dall'Area Clienti il contratto stampato e firmato.</p><p>Il file è anche disponibile nella scheda della società (Allegati PDF → “Contratto firmato dal cliente”). Per completare: apri “Carica e processa”, aggiungi la firma del domiciliatario e carica il documento come Contratto.</p>`;
-      await sendMail({ to: adminEmail(), subject: `Contratto firmato caricato dal cliente: ${name}`, text, html, attachments: [{ filename: `contratto-firmato-${(client.legacyId ?? client.id)}.pdf`, content: bytes, contentType: "application/pdf" }] });
+      await sendMail({ to: adminEmail(), subject: `Contratto firmato caricato dal cliente: ${name}`, text, html, signature: false, attachments: [{ filename: `contratto-firmato-${(client.legacyId ?? client.id)}.pdf`, content: bytes, contentType: "application/pdf" }] });
       return json({ ok: true });
     }
     if (action === "admin-doc") {
@@ -90,7 +90,7 @@ export async function POST(req: NextRequest, { params }: Props) {
       await db.update(domClients).set({ docAmmClienteAt: new Date() }).where(eq(domClients.id, client.id));
       const name = client.ragioneSociale;
       await sendMail({
-        to: adminEmail(), subject: `Documento amministratore caricato dal cliente: ${name}`,
+        to: adminEmail(), subject: `Documento amministratore caricato dal cliente: ${name}`, signature: false,
         text: `Il cliente ${name} ha caricato dall'Area Clienti il documento dell'amministratore. È nella scheda della società (Allegati PDF → “Documento amministratore dal cliente”): aggiungilo al contratto con “Carica e processa” → “Aggiungi PDF in coda”.`,
         html: `<p>Il cliente <b>${escapeHtml(name)}</b> ha caricato dall'Area Clienti il documento dell'amministratore. È nella scheda della società (Allegati PDF → “Documento amministratore dal cliente”): aggiungilo al contratto con “Carica e processa” → “Aggiungi PDF in coda”.</p>`,
         attachments: [{ filename: `documento-amministratore-${client.legacyId ?? client.id}.pdf`, content: bytes, contentType: "application/pdf" }],

@@ -65,8 +65,8 @@ export async function sendRequestConfirmation(order: OrderRow, data: RequestData
   const sent = await db.transaction(async tx => {
     const [current] = await tx.select().from(orders).where(eq(orders.id, order.id)).for("update");
     let customerSent = !!current.requestEmailSentAt; let adminSent = !!current.adminEmailSentAt;
-    if (!customerSent) customerSent = (await sendMail({ to: data.email, subject: `${it ? "Richiesta e dati pagamento" : "Application and payment details"} — ${copy.name}`, text: customerMail.text, html: customerMail.html, attachments })).sent;
-    if (!adminSent) adminSent = (await sendMail({ to: adminEmail(), subject: `[${shortRef}] ${copy.name} ${data.companyName.replace(/\s+/g, " ").trim()}`, text: adminMail.text, html: adminMail.html, attachments })).sent;
+    if (!customerSent) customerSent = (await sendMail({ to: data.email, subject: `${it ? "Richiesta e dati pagamento" : "Application and payment details"} — ${copy.name}`, text: customerMail.text, html: customerMail.html, attachments, signature: false })).sent;
+    if (!adminSent) adminSent = (await sendMail({ to: adminEmail(), subject: `[${shortRef}] ${copy.name} ${data.companyName.replace(/\s+/g, " ").trim()}`, text: adminMail.text, html: adminMail.html, attachments, signature: false })).sent;
     await tx.update(orders).set({ requestEmailSentAt: customerSent ? current.requestEmailSentAt || new Date() : null, adminEmailSentAt: adminSent ? current.adminEmailSentAt || new Date() : null }).where(eq(orders.id, order.id));
     return { customerSent, adminSent };
   });

@@ -1,7 +1,9 @@
 import nodemailer from "nodemailer";
+import { SIGNATURE_CID, signatureAttachment, withSignature } from "./email-signature";
 
-export type MailAttachment = { filename: string; content: Buffer; contentType?: string };
-export type MailPayload = { to: string; subject: string; text: string; html: string; attachments?: MailAttachment[]; bcc?: string; cc?: string; replyTo?: string };
+export type MailAttachment = { filename: string; content: Buffer; contentType?: string; cid?: string; contentDisposition?: "inline" | "attachment" };
+/** `signature: false` leaves out the signature that is otherwise added at the end of every email (internal notices, emails that already carry their own branded footer). */
+export type MailPayload = { to: string; subject: string; text: string; html: string; attachments?: MailAttachment[]; bcc?: string; cc?: string; replyTo?: string; signature?: boolean };
 export type MailResult = { sent: boolean; reason?: string; messageId?: string };
 
 export function adminEmail(): string {
@@ -65,6 +67,7 @@ async function deliver(account: { host: string; port: number; user: string; pass
       auth: { user: account.user, pass: account.pass },
       connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000,
     });
+    const body = payload.signature === false ? { text: payload.text, html: payload.html } : withSignature(payload.html, payload.text);
     const info = await transporter.sendMail({
       from: account.from,
       to: payload.to,
@@ -72,9 +75,10 @@ async function deliver(account: { host: string; port: number; user: string; pass
       bcc: payload.bcc,
       replyTo: payload.replyTo,
       subject: payload.subject,
-      text: payload.text,
-      html: payload.html,
-      attachments: payload.attachments,
+      text: body.text,
+      html: body.html,
+      // The signature image (cid) is attached whenever the message points to it, also when the caller placed the signature itself.
+      attachments: body.html.includes(`cid:${SIGNATURE_CID}`) ? [...(payload.attachments ?? []), signatureAttachment()] : payload.attachments,
     });
     // payload.to can be a comma-separated list (e.g. the PEC channel "to"s both the ordinary
     // address and the PEC address) — info.accepted lists each address individually, so every

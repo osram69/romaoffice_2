@@ -8,8 +8,9 @@ import { decryptBytes, readMailScanDecrypted, removeEncrypted, removeMailScanEnc
 import { PRESENZA_FILE_BITS, cleanText, isPostale } from "@/lib/dom-status";
 import { buildScadenzaEmailHtml, contractMonths, personalGreeting, defaultScontoApplicabile, postalRenewalPrices, scadenzaDefaultMonths, scadenzaEmailSubject, scadenzaOfferMonths } from "@/lib/dom-scadenza-email";
 import { buildRitiroEmailHtml, ritiroEmailSubject } from "@/lib/dom-ritiro-email";
-import { buildSospensioneEmailHtml, noticeSentDay, romeDay, sospensioneEligibility, sospensioneEmailSubject } from "@/lib/dom-sospensione-email";
+import { buildSospensioneEmailHtml, isPlausibleNoticeDate, noticeSentDay, romeDay, sospensioneEligibility, sospensioneEmailSubject } from "@/lib/dom-sospensione-email";
 import { adminEmail, sendDomMail, sendMail, type DomMailAccount } from "@/lib/mailer";
+import { emailSignatureHtml } from "@/lib/email-signature";
 import { generatePassword } from "@/lib/order-account";
 import { buildNewPasswordEmail, NEW_PASSWORD_SUBJECT } from "@/lib/customer-password-email";
 import { BASE_URL } from "@/lib/site";
@@ -314,10 +315,11 @@ export async function sendMailScanAction(domClientId: number, channel: MailScanC
 
   const { subject, text } = mailScanDraftContent(channel, client.ragioneSociale);
   const bodyHtml = `<p>${text.trim().replace(/\n/g, "<br>\n")}</p>`;
-  const html = `<html>\n<head>\n<title>${mailScanPageTitle(channel)}</title>\n</head>\n<body>\n${bodyHtml}\n${mailScanDisclaimerHtml(channel)}\n</body>\n</html>`;
+  // The signature goes before the legal disclaimer, which stays the last thing in the message.
+  const html = `<html>\n<head>\n<title>${mailScanPageTitle(channel)}</title>\n</head>\n<body>\n${bodyHtml}\n${emailSignatureHtml()}\n${mailScanDisclaimerHtml(channel)}\n</body>\n</html>`;
 
   const result = await sendDomMail(account, {
-    to, cc: cc.join(","), bcc, subject, html, text: html.replace(/<[^>]+>/g, " "),
+    to, cc: cc.join(","), bcc, subject, html, text: html.replace(/<[^>]+>/g, " "), signature: false,
     // A reply to a PEC-sent scan must reach the office mailbox, not bounce back to the PEC sender address.
     replyTo: channel === "pec" ? MAIL_SCAN_INTERNAL_ADDRESS : undefined,
     // Fixed name (legacy: PHPMailer's addAttachment() on the local tmp/scansione.pdf file) rather
@@ -479,7 +481,7 @@ export async function inviaSospensioneAction(formData: FormData): Promise<{ succ
   const sentAt = new Date();
   // An expiry notice sent before its date was recorded: the day staff typed in the panel is kept from now on.
   const typed = String(formData.get("noticeDate") ?? "");
-  const noticeAt = !client.scadenzaInviataAt && /^\d{4}-\d{2}-\d{2}$/.test(typed) && typed <= romeDay(sentAt) ? new Date(`${typed}T12:00:00Z`) : null;
+  const noticeAt = !client.scadenzaInviataAt && isPlausibleNoticeDate(typed, romeDay(sentAt)) ? new Date(`${typed}T12:00:00Z`) : null;
   await db.update(domClients).set({ sospensioneInviataAt: sentAt, testoSospensione: html, ...(noticeAt ? { scadenzaInviataAt: noticeAt } : {}) }).where(eq(domClients.id, id));
   revalidatePath(BASE_PATH);
   return { success: true, sentAt: sentAt.toISOString() };
@@ -562,7 +564,7 @@ export async function sendNewAreaClientiPasswordAction(id: number): Promise<{ su
   const groupIds = group.map(c => c.id);
   await db.update(domClients).set({ areaClientiPasswordHash: passwordHash, mustChangePassword: true }).where(inArray(domClients.id, groupIds));
   const mail = buildNewPasswordEmail({ greeting: personalGreeting(client), email: to, password, areaUrl: `${BASE_URL}/area-clienti.html` });
-  const result = await sendMail({ to, subject: NEW_PASSWORD_SUBJECT, text: mail.text, html: mail.html, replyTo: "info@romaofficesharing.it" });
+  const result = await sendMail({ to, subject: NEW_PASSWORD_SUBJECT, text: mail.text, html: mail.html, replyTo: "info@romaofficesharing.it", signature: false });
   if (!result.sent) {
     for (const previous of group) await db.update(domClients).set({ areaClientiPasswordHash: previous.areaClientiPasswordHash, mustChangePassword: previous.mustChangePassword }).where(eq(domClients.id, previous.id));
     return { success: false, message: `Invio non riuscito (${result.reason ?? "errore"}): la password precedente è rimasta valida.` };

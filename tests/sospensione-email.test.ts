@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildSospensioneEmailHtml, longDate, noticeSentDay, shortDate, sospensioneEligibility, sospensioneEmailSubject, suspensionDeadline } from "../src/lib/dom-sospensione-email";
+import { buildSospensioneEmailHtml, isPlausibleNoticeDate, longDate, noticeSentDay, shortDate, sospensioneEligibility, sospensioneEmailSubject, suspensionDeadline } from "../src/lib/dom-sospensione-email";
 
 // 23/11/2026 is a Monday.
 const monday = new Date("2026-11-23T10:00:00Z");
@@ -69,4 +69,20 @@ test("the suspension is possible only for a legal-address domiciliation with the
   assert.equal(sospensioneEligibility({ ...base, scadenzaDom: "2026-12-05" }, today).ok, false, "not expired");
   assert.equal(sospensioneEligibility({ ...base, scadenzaDom: null }, today).ok, false, "no expiry date");
   assert.equal(sospensioneEligibility({ ...base, tipologia: 1 }, today).ok, false, "postal");
+});
+
+test("a date typed digit by digit is not taken for a date until it is one", () => {
+  const today = "2026-12-01";
+  assert.equal(isPlausibleNoticeDate("0002-11-10", today), false, "year being typed: 2");
+  assert.equal(isPlausibleNoticeDate("0020-11-10", today), false, "year being typed: 20");
+  assert.equal(isPlausibleNoticeDate("0202-11-10", today), false, "year being typed: 202");
+  assert.equal(isPlausibleNoticeDate("2026-11-10", today), true);
+  assert.equal(isPlausibleNoticeDate("2026-12-01", today), true, "today");
+  assert.equal(isPlausibleNoticeDate("2026-12-02", today), false, "in the future");
+  assert.equal(isPlausibleNoticeDate("2026-02-30", today), false, "not a calendar day");
+  assert.equal(isPlausibleNoticeDate("", today), false);
+  assert.equal(isPlausibleNoticeDate("boh", today), false);
+  // an implausible date does not reach the text
+  const client = { ragioneSociale: "X Srl", amministratore: null, personaRif: null, scadenzaDom: "2026-11-20", scadenzaInviataAt: null, emailPec: "x@pec.it" };
+  assert.doesNotMatch(buildSospensioneEmailHtml(client, new Date("2026-12-01T10:00:00Z"), "0002-11-10"), /0002|2\/11\/2/);
 });

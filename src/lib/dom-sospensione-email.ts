@@ -24,6 +24,20 @@ export function suspensionDeadline(sentOn: Date, days = SUSPENSION_GRACE_DAYS): 
   return target.toISOString().slice(0, 10);
 }
 
+/**
+ * A day typed for the expiry notice: a real calendar date, from the year 2000 on, not after `today` (YYYY-MM-DD).
+ * While someone types a year into a date field the value is first "0002-11-10": that must not count as a date.
+ */
+export function isPlausibleNoticeDate(value: string, today: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  if (year < 2000) return false;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return false;
+  return value <= today;
+}
+
 /** "3/11/2026" (no leading zeros, as written in the letter). */
 export function shortDate(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
@@ -66,7 +80,7 @@ export function noticeSentDay(client: Pick<DomClient, "scadenzaInviataAt">): str
 export function buildSospensioneEmailHtml(client: Pick<DomClient, "ragioneSociale" | "amministratore" | "personaRif" | "scadenzaDom" | "scadenzaInviataAt" | "emailPec">, now = new Date(), noticeDate?: string | null): string {
   const greeting = personalGreeting(client) || "Buongiorno,";
   const channel = cleanText(client.emailPec) ? "via PEC" : "via email";
-  const day = noticeDate && /^\d{4}-\d{2}-\d{2}$/.test(noticeDate) ? noticeDate : noticeSentDay(client);
+  const day = noticeDate && isPlausibleNoticeDate(noticeDate, romeDay(now)) ? noticeDate : noticeSentDay(client);
   const sent = `inviato ${channel}${day ? ` in data <strong>${shortDate(day)}</strong>` : ""}`;
   const expired = client.scadenzaDom ? `, scaduto in data <strong>${shortDate(client.scadenzaDom)}</strong>` : "";
   return `<p>${escapeHtml(greeting)}</p>

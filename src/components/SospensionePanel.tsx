@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getSospensioneDraftAction, inviaSospensioneAction } from "@/app/gestione-domiciliazioni-x9k2m7/actions";
 import { loadTinymce, type TinyEditor } from "./ScadenzaEmailPanel";
+import { isPlausibleNoticeDate, romeDay } from "@/lib/dom-sospensione-email";
 
 function fmtDateTime(iso: string) {
   return new Date(iso).toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -18,6 +19,7 @@ export function SospensionePanel({ id, lastSentAt, hasPec }: { id: number; lastS
   // Day the expiry notice was sent: recorded by the site for notices sent from now on; for older ones staff type it here.
   const [noticeDate, setNoticeDate] = useState("");
   const [noticeRecorded, setNoticeRecorded] = useState(false);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [status, setStatus] = useState<{ text: string; color: string } | null>(null);
   const [sending, setSending] = useState(false);
 
@@ -41,9 +43,12 @@ export function SospensionePanel({ id, lastSentAt, hasPec }: { id: number; lastS
     setEditorContent(draft.html || "");
   }
   // Changing the day rewrites the text from the model (manual edits to it are lost), like the options of the expiry email.
+  // The field keeps the focus while the date is typed (a year such as "2" is "0002" in a date field, not a date yet): the text is
+  // rewritten only once the value has been still for a moment and is a plausible date.
   function changeNoticeDate(value: string) {
     setNoticeDate(value);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) void load(true, value);
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    if (isPlausibleNoticeDate(value, romeDay(new Date()))) noticeTimer.current = setTimeout(() => { void load(true, value); }, 700);
   }
 
   useEffect(() => {
@@ -62,7 +67,7 @@ export function SospensionePanel({ id, lastSentAt, hasPec }: { id: number; lastS
       });
     }).catch(() => setStatus({ text: "Impossibile caricare l'editor di testo", color: "red" }));
     const start = setTimeout(() => { void load(); }, 0);
-    return () => { cancelled = true; clearTimeout(start); window.tinymce?.get(editorId)?.remove(); };
+    return () => { cancelled = true; clearTimeout(start); if (noticeTimer.current) clearTimeout(noticeTimer.current); window.tinymce?.get(editorId)?.remove(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
@@ -76,7 +81,7 @@ export function SospensionePanel({ id, lastSentAt, hasPec }: { id: number; lastS
     const formData = new FormData();
     formData.set("id", String(id));
     formData.set("html", html);
-    if (!noticeRecorded && noticeDate) formData.set("noticeDate", noticeDate);
+    if (!noticeRecorded && isPlausibleNoticeDate(noticeDate, romeDay(new Date()))) formData.set("noticeDate", noticeDate);
     const result = await inviaSospensioneAction(formData);
     setSending(false);
     if (result.success && result.sentAt) setSentAt(result.sentAt);
@@ -98,7 +103,7 @@ export function SospensionePanel({ id, lastSentAt, hasPec }: { id: number; lastS
         </div>
         <div className="gestione-field" style={{ width: 190 }}>
           <label>Avviso di scadenza inviato il</label>
-          <input type="date" value={noticeDate} max={new Date().toLocaleDateString("en-CA")} readOnly={noticeRecorded} disabled={busy} onChange={e => changeNoticeDate(e.target.value)} />
+          <input type="date" value={noticeDate} max={new Date().toLocaleDateString("en-CA")} readOnly={noticeRecorded} onChange={e => changeNoticeDate(e.target.value)} />
         </div>
       </div>
       {!noticeRecorded && !noticeDate && <p style={{ margin: "0 0 8px", fontSize: 12, color: "#9a6700", fontWeight: 600 }}>La data dell’avviso di scadenza non è registrata (inviato prima che il sito la memorizzasse): indicala per inserirla nel testo.</p>}

@@ -34,7 +34,7 @@ export function buildStaffCodeEmail(to: string, username: string, code: string):
     `Vale ${CODE_SECONDS / 60} minuti e si può usare una sola volta. Se non hai appena provato ad accedere, ignora questa email e cambia la password.`,
   ].join("\n");
   return {
-    to, subject: "Codice di accesso dashboard | Roma Office Sharing", text,
+    to, subject: "Codice di accesso dashboard | Roma Office Sharing", text, signature: false,
     html: `<div style="font-family:Arial,sans-serif;max-width:560px;color:#183229;line-height:1.6"><p style="font-size:20px"><strong style="color:#7f7f7f">ROMA</strong> <strong style="color:#f97300">OFFICESHARING</strong></p><p>Ciao ${username.replace(/[&<>"]/g, "")},</p><p>il tuo codice di accesso alla dashboard è:</p><p style="font-size:32px;letter-spacing:8px;font-weight:700;margin:16px 0">${code}</p><p>Vale ${CODE_SECONDS / 60} minuti e si può usare una sola volta. Se non hai appena provato ad accedere, ignora questa email e cambia la password.</p></div>`,
   };
 }
