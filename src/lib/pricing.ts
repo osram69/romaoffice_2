@@ -73,10 +73,14 @@ export function shortServiceLabel(service: ServiceCode, lang: Lang) {
   const it = lang === "it";
   return service === "postal" ? (it ? "Domiciliazione Postale" : "Business Mailing Address") : (it ? "Domiciliazione Sede Legale" : "Registered Office Address");
 }
-export function bankTransfer(lang: Lang, service: ServiceCode = "legal_unit", representativeName?: string, orderRef?: string) {
+/** Bank-transfer reason: the service, the company (or future company) name and the practice reference, e.g.
+ * "Domiciliazione Sede Legale - Esempio S.r.l. - Rif. RSSMRA-261201-1015-DSL". The name is capped so the whole reason
+ * stays well inside the length banks accept. */
+export function bankTransfer(lang: Lang, service: ServiceCode = "legal_unit", companyName?: string, orderRef?: string) {
   const it = lang === "it";
   const serviceLabel = shortServiceLabel(service, lang);
-  const reason = representativeName && orderRef ? `${serviceLabel} - ${representativeName} - ${it ? "Rif." : "Ref."} ${orderRef}` : serviceLabel;
+  const name = (companyName ?? "").replace(/\s+/g, " ").trim().slice(0, 80).trim();
+  const reason = name && orderRef ? `${serviceLabel} - ${name} - ${it ? "Rif." : "Ref."} ${orderRef}` : serviceLabel;
   return {
     holder: process.env.BANK_HOLDER || "Cube Engineering s.r.l.",
     iban: process.env.BANK_IBAN || (lang === "it" ? "[IBAN da configurare]" : "[IBAN to be configured]"),

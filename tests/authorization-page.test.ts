@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { PDFDocument } from "pdf-lib";
-import { appendAuthorizationPage, authorizationBody, authorizationProtocol, DOMICILIATION_ADDRESS, italianDate } from "../src/lib/authorization-page";
+import { addresseeAddressLines, appendAuthorizationPage, authorizationBody, authorizationProtocol, DOMICILIATION_ADDRESS, italianDate } from "../src/lib/authorization-page";
 
 const input = { companyName: "Loki  Solutions S.r.l.s", representativeName: "Mario Rossi", startDate: "2026-11-13", companyExists: true, shortRef: "RSSMRA-261113-1030-DSL", date: new Date("2026-11-13T10:00:00Z") };
 
@@ -16,6 +16,15 @@ test("the protocol is built from the day of the year and the time (Rome), and is
   assert.equal(authorizationProtocol(new Date("2026-01-01T00:05:00Z")), "AUT001-0105/26");
   assert.equal(authorizationProtocol(new Date("2026-07-01T22:30:00Z")), "AUT183-0030/26");
   assert.notEqual(authorizationProtocol(new Date("2026-12-01T09:30:00Z")), authorizationProtocol(new Date("2026-12-01T09:31:00Z")));
+});
+
+test("an existing company shows its current address under the name, a new one only the name", () => {
+  const address = { companyAddress: "Via Giacomo Peroni, 130", companyCap: "00131", companyCity: "Roma", companyCountry: "Italia" };
+  assert.deepEqual(addresseeAddressLines({ companyExists: true, ...address }), ["Via Giacomo Peroni, 130", "00131 Roma"]);
+  assert.deepEqual(addresseeAddressLines({ companyExists: false, ...address }), []);
+  assert.deepEqual(addresseeAddressLines({ companyExists: true, ...address, companyCountry: "Francia" }), ["Via Giacomo Peroni, 130", "00131 Roma", "Francia"]);
+  assert.deepEqual(addresseeAddressLines({ companyExists: true }), [], "orders without an address print nothing");
+  assert.deepEqual(addresseeAddressLines({ companyExists: true, companyAddress: "Via Roma 1" }), ["Via Roma 1"]);
 });
 
 test("the body names the company, the address and the start date", () => {

@@ -86,8 +86,17 @@ function drawSpans(page: PDFPage, line: Span[], x: number, y: number, size: numb
   }
 }
 
-/** `date` is when the request was made: it dates the letter and gives its protocol number. */
-export type AuthorizationInput = { companyName: string; representativeName: string; startDate: string; companyExists: boolean; shortRef: string; date: Date };
+/** `date` is when the request was made: it dates the letter and gives its protocol number. The current address is
+ * printed under the company name only for a company that already exists; a new one has just its name. */
+export type AuthorizationInput = { companyName: string; representativeName: string; startDate: string; companyExists: boolean; shortRef: string; date: Date; companyAddress?: string; companyCap?: string; companyCity?: string; companyCountry?: string };
+
+/** Lines under the company name: the street, then "CAP City" (and the country when it is not Italy). Empty for a new company. */
+export function addresseeAddressLines(input: Pick<AuthorizationInput, "companyExists" | "companyAddress" | "companyCap" | "companyCity" | "companyCountry">): string[] {
+  if (!input.companyExists) return [];
+  const clean = (value?: string) => (value ?? "").replace(/\s+/g, " ").trim();
+  const country = clean(input.companyCountry);
+  return [clean(input.companyAddress), [clean(input.companyCap), clean(input.companyCity)].filter(Boolean).join(" "), /^(italia|italy|it)$/i.test(country) ? "" : country].filter(Boolean);
+}
 
 export async function appendAuthorizationPage(pdf: PDFDocument, input: AuthorizationInput): Promise<void> {
   const page = pdf.addPage([PAGE_W, PAGE_H]);
@@ -113,7 +122,10 @@ export async function appendAuthorizationPage(pdf: PDFDocument, input: Authoriza
   const labelW = measure(regular, "Spett.le ", 10.5);
   const nameLines = wrapSpans([{ text: company, bold: true }], regular, bold, 14, PAGE_W - SIDE - addresseeX - labelW);
   nameLines.forEach((line, i) => drawSpans(page, line, addresseeX + labelW, y - i * 17, 14, regular, bold));
-  y -= (nameLines.length - 1) * 17 + 56;
+  y -= (nameLines.length - 1) * 17;
+  const addressLines = addresseeAddressLines(input);
+  addressLines.forEach((line, i) => page.drawText(line, { x: addresseeX + labelW, y: y - 16 - i * 13.5, size: 10.5, font: regular, color: INK }));
+  y -= addressLines.length ? 16 + (addressLines.length - 1) * 13.5 + 40 : 56;
   const contact = input.representativeName.replace(/\s+/g, " ").trim();
   if (contact) { page.drawText(`c.a. ${contact}`, { x: addresseeX, y, size: 9.5, font: bold, color: INK }); y -= 22; }
 

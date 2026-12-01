@@ -97,7 +97,7 @@ export async function buildRequestPdf(opts: { data: RequestData; lang: Lang; sho
   const it = lang === "it";
   const product = opts.product; const postal = product.code === "postal"; const copy = copyFor(product.code, lang);
   const priced = opts.priced;
-  const bank = bankTransfer(lang, product.code, data.representativeName, shortRef);
+  const bank = bankTransfer(lang, product.code, data.companyName, shortRef);
   const pdf = await PDFDocument.create();
   const writer = new Writer(pdf, await pdf.embedFont(StandardFonts.Helvetica), await pdf.embedFont(StandardFonts.HelveticaBold));
   pdf.setTitle(it ? "Modulo di richiesta domiciliazione" : "Registered office address application");
@@ -218,7 +218,7 @@ export async function buildRequestPdf(opts: { data: RequestData; lang: Lang; sho
   // Legal-address service only (the postal one gives no registered office): Cube Engineering's authorization to use the
   // address, as a letter on its own last page. Added after the footer loop, so it has its own letterhead and footer and
   // does not change the "n / total" numbering of the request module.
-  if (!postal) await appendAuthorizationPage(pdf, { companyName: data.companyName, representativeName: data.representativeName, startDate: data.startDate, companyExists: data.companyExists, shortRef, date: opts.createdAt });
+  if (!postal) await appendAuthorizationPage(pdf, { companyName: data.companyName, representativeName: data.representativeName, startDate: data.startDate, companyExists: data.companyExists, companyAddress: data.companyAddress, companyCap: data.companyCap, companyCity: data.companyCity, companyCountry: data.companyCountry, shortRef, date: opts.createdAt });
 
   return pdf.save();
 }

@@ -24,7 +24,7 @@ export async function sendRequestConfirmation(order: OrderRow, data: RequestData
   const orderId = order.publicId; const { product, quote: priced } = snapshot; const lang = data.lang; const it = lang === "it";
   const shortRef = shortOrderRef(data.representativeTaxCode, order.createdAt, product.code);
   const copy = copyFor(product.code, lang);
-  const bank = bankTransfer(lang, product.code, data.representativeName, shortRef);
+  const bank = bankTransfer(lang, product.code, data.companyName, shortRef);
   const bankDetails: BankDetails = { holder: bank.holder, iban: bank.iban, bic: bank.bic, bank: bank.bank, causale: bank.reason, amount: formatEur(priced.totalCents, lang) };
   const methods: Record<string, string> = { stripe: "Stripe", paypal: "PayPal", sumup: "SumUp", bank_transfer: it ? "Bonifico Bancario" : "Bank transfer", on_site: it ? "Contanti / Bancomat / Carta di credito (in sede)" : "Cash / debit card / credit card (on site)" };
 
