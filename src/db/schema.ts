@@ -323,6 +323,10 @@ export const domClients = pgTable("dom_clients", {
   // cents, after the one-off discounts). The contract prints it next to the renewal fee; null = single fee wording.
   prezzoPrimoPeriodoCents: integer("prezzo_primo_periodo_cents"),
   scadenzaInviata: boolean("scadenza_inviata"),
+  // When the expiry notice and the suspension PEC went out (null: never, or sent before the date was recorded). Both
+  // are cleared when the expiry date changes, i.e. when the customer has paid and a new cycle starts.
+  scadenzaInviataAt: timestamp("scadenza_inviata_at", { withTimezone: true }),
+  sospensioneInviataAt: timestamp("sospensione_inviata_at", { withTimezone: true }),
   // Whether the one-time "sconto attivazioni" still needs to be disclaimed away in the next
   // scadenza email. Defaults true for every client (a fresh activation is always due its first
   // renewal); staff untick it once that first renewal has actually gone through.

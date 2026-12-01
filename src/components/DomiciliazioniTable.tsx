@@ -9,6 +9,8 @@ import { DomForm, type CapofilaOption } from "./DomForm";
 import { DeleteIconButton } from "./DeleteIconButton";
 import { ActionFormButton } from "./ActionFormButton";
 import { ScadenzaEmailPanel } from "./ScadenzaEmailPanel";
+import { SospensionePanel } from "./SospensionePanel";
+import { sospensioneEligibility } from "@/lib/dom-sospensione-email";
 import { RitiroCorrispondenzaPanel } from "./RitiroCorrispondenzaPanel";
 import { DomMailScanPanel } from "./DomMailScanPanel";
 import type { MailScanChannel } from "@/app/gestione-domiciliazioni-x9k2m7/actions";
@@ -149,7 +151,7 @@ export function DomiciliazioniTable({ rows, stato, pendingScanIds, capofile = []
     if (!result.success) return;
     setPendingFor(row.id, false);
   }
-  const [schedaTab, setSchedaTab] = useState<"dati" | "scadenza" | "proforma" | "ritiro">("dati");
+  const [schedaTab, setSchedaTab] = useState<"dati" | "scadenza" | "sospensione" | "proforma" | "ritiro">("dati");
   function openScheda(row: DomClient) { setViewing(row); setSchedaTab("dati"); }
   let lastLetter = "";
   const decadute = stato === 2;
@@ -299,10 +301,15 @@ export function DomiciliazioniTable({ rows, stato, pendingScanIds, capofile = []
             <div className="gestione-modal-body">
               {(() => {
                 const inScadenza = ["scad-yellow", "scad-yellow-dark"].includes(scadenzaRowClass(viewing));
+                // "Invio Sospensione": shown for a legal-address domiciliation that is about to expire or has expired, and
+                // usable only once the expiry notice went out and the expiry date has passed (shown on red).
+                const sospensione = sospensioneEligibility(viewing);
+                const showSospensione = !isPostale(viewing) && (inScadenza || scadenzaRowClass(viewing) === "scad-red");
                 return (
                   <div className="gestione-tabs" style={{ marginBottom: 14 }}>
                     <button type="button" className={`gestione-tab${schedaTab === "dati" ? " active" : ""}`} onClick={() => setSchedaTab("dati")}>Dati Società</button>
                     {inScadenza && <button type="button" className={`gestione-tab${schedaTab === "scadenza" ? " active" : ""}`} onClick={() => setSchedaTab("scadenza")}>Gestione Scadenza</button>}
+                    {showSospensione && <button type="button" className={`gestione-tab${schedaTab === "sospensione" ? " active" : ""}`} disabled={!sospensione.ok} title={sospensione.ok ? "Invia la PEC di sospensione per mancato pagamento" : sospensione.reason} style={sospensione.ok ? undefined : { opacity: 0.5, cursor: "not-allowed" }} onClick={() => setSchedaTab("sospensione")}>Invio Sospensione</button>}
                     {inScadenza && <button type="button" className={`gestione-tab${schedaTab === "proforma" ? " active" : ""}`} onClick={() => setSchedaTab("proforma")}>Invio Proforma</button>}
                     <button type="button" className={`gestione-tab${schedaTab === "ritiro" ? " active" : ""}`} onClick={() => setSchedaTab("ritiro")}>Ritiro Corrispondenza</button>
                   </div>
@@ -361,6 +368,10 @@ export function DomiciliazioniTable({ rows, stato, pendingScanIds, capofile = []
 
               {schedaTab === "scadenza" && (
                 <ScadenzaEmailPanel key={viewing.id} id={viewing.id} initialPrezzoRinnovo={viewing.prezzoRinnovo} initialInviata={!!viewing.scadenzaInviata} />
+              )}
+
+              {schedaTab === "sospensione" && sospensioneEligibility(viewing).ok && (
+                <SospensionePanel key={viewing.id} id={viewing.id} lastSentAt={viewing.sospensioneInviataAt ? new Date(viewing.sospensioneInviataAt).toISOString() : null} hasPec={!!viewing.emailPec?.trim()} />
               )}
 
               {schedaTab === "ritiro" && (

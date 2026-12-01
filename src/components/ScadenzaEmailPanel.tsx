@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { getScadenzaDraftAction, inviaScadenzaAction } from "@/app/gestione-domiciliazioni-x9k2m7/actions";
 import { renewalFeeFor } from "@/lib/dom-scadenza-email";
 
-type TinyEditor = { getContent: () => string; setContent: (html: string) => void; remove: () => void; on: (event: string, cb: () => void) => void };
+export type TinyEditor = { getContent: () => string; setContent: (html: string) => void; remove: () => void; on: (event: string, cb: () => void) => void };
 declare global {
   interface Window { tinymce?: { init: (opts: Record<string, unknown>) => void; get: (id: string) => TinyEditor | null }; }
 }
@@ -11,7 +11,7 @@ declare global {
 const TINYMCE_SRC = "https://cdnjs.cloudflare.com/ajax/libs/tinymce/6.8.3/tinymce.min.js";
 let tinymceLoadPromise: Promise<void> | null = null;
 
-function loadTinymce(): Promise<void> {
+export function loadTinymce(): Promise<void> {
   if (window.tinymce) return Promise.resolve();
   if (tinymceLoadPromise) return tinymceLoadPromise;
   tinymceLoadPromise = new Promise((resolve, reject) => {

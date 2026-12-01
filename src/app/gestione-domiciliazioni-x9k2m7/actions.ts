@@ -8,7 +8,8 @@ import { decryptBytes, readMailScanDecrypted, removeEncrypted, removeMailScanEnc
 import { PRESENZA_FILE_BITS, cleanText, isPostale } from "@/lib/dom-status";
 import { buildScadenzaEmailHtml, contractMonths, personalGreeting, defaultScontoApplicabile, postalRenewalPrices, scadenzaDefaultMonths, scadenzaEmailSubject, scadenzaOfferMonths } from "@/lib/dom-scadenza-email";
 import { buildRitiroEmailHtml, ritiroEmailSubject } from "@/lib/dom-ritiro-email";
-import { sendDomMail, sendMail, type DomMailAccount } from "@/lib/mailer";
+import { buildSospensioneEmailHtml, sospensioneEligibility, sospensioneEmailSubject } from "@/lib/dom-sospensione-email";
+import { adminEmail, sendDomMail, sendMail, type DomMailAccount } from "@/lib/mailer";
 import { generatePassword } from "@/lib/order-account";
 import { buildNewPasswordEmail, NEW_PASSWORD_SUBJECT } from "@/lib/customer-password-email";
 import { BASE_URL } from "@/lib/site";
@@ -76,10 +77,10 @@ export async function updateDomiciliazioneAction(formData: FormData) {
   const values = { ...fields(formData) };
   values.capofilaId = await validCapofila(values, id);
   const [previous] = await db.select({ scadenzaDom: domClients.scadenzaDom }).from(domClients).where(eq(domClients.id, id)).limit(1);
-  // A new scadenza starts a new reminder cycle: the "già inviata" flag and the saved draft (which
-  // quotes the old date) both belong to the previous one.
+  // A new scadenza starts a new reminder cycle: the "già inviata" flag, the saved draft (which
+  // quotes the old date) and the suspension notice (when it went out, and its text) all belong to the previous one.
   const newCycle = previous !== undefined && previous.scadenzaDom !== values.scadenzaDom;
-  await db.update(domClients).set(newCycle ? { ...values, scadenzaInviata: false, testoScadenza: null } : values).where(eq(domClients.id, id));
+  await db.update(domClients).set(newCycle ? { ...values, scadenzaInviata: false, scadenzaInviataAt: null, testoScadenza: null, sospensioneInviataAt: null, testoSospensione: null } : values).where(eq(domClients.id, id));
   revalidatePath(BASE_PATH);
 }
 
@@ -418,9 +419,66 @@ export async function inviaScadenzaAction(formData: FormData): Promise<{ success
   if (!result.sent) return { success: false, message: `Invio non riuscito (${result.reason})` };
 
   const prezzoRinnovo = prezzoRaw !== null && prezzoRaw !== "" ? Math.round(Number(prezzoRaw)) : client.prezzoRinnovo;
-  await db.update(domClients).set({ scadenzaInviata: true, prezzoRinnovo, testoScadenza: html }).where(eq(domClients.id, id));
+  await db.update(domClients).set({ scadenzaInviata: true, scadenzaInviataAt: new Date(), prezzoRinnovo, testoScadenza: html }).where(eq(domClients.id, id));
   revalidatePath(BASE_PATH);
   return { success: true };
+}
+
+// Draft the suspension notice (PEC) for a domiciliation that expired without payment, for staff to review before sending.
+// A text that was already sent (testoSospensione) is shown again unless `regenerate` asks for a fresh one, whose payment
+// deadline counts from today. Only possible once the expiry notice has been sent and the domiciliation has expired.
+export async function getSospensioneDraftAction(id: number, regenerate = false): Promise<{ success: boolean; message?: string; subject?: string; html?: string; sentAt?: string | null; hasPec?: boolean }> {
+  "use server";
+  await requireOperational(BASE_PATH);
+  const [client] = await db.select().from(domClients).where(eq(domClients.id, id)).limit(1);
+  if (!client) return { success: false, message: "Domiciliazione non trovata" };
+  const eligibility = sospensioneEligibility(client);
+  if (!eligibility.ok) return { success: false, message: eligibility.reason };
+  const stored = !regenerate ? client.testoSospensione?.trim() : "";
+  return {
+    success: true,
+    subject: sospensioneEmailSubject(client),
+    html: stored || buildSospensioneEmailHtml(client),
+    sentAt: client.sospensioneInviataAt ? client.sospensioneInviataAt.toISOString() : null,
+    hasPec: Boolean(cleanText(client.emailPec)),
+  };
+}
+
+// Sent like the expiry notice: from the PEC account to the company's PEC with its ordinary addresses in copy (or, with no
+// PEC, from the ordinary account to the first ordinary address), plus the office address (ADMIN_EMAIL) in copy; replies
+// go to ADMIN_EMAIL. Remembers when it went out; that is cleared when the expiry date is changed (customer paid).
+export async function inviaSospensioneAction(formData: FormData): Promise<{ success: boolean; message?: string; sentAt?: string }> {
+  "use server";
+  await requireOperational(BASE_PATH);
+  const id = Number(formData.get("id"));
+  const html = String(formData.get("html") ?? "");
+
+  const [client] = await db.select().from(domClients).where(eq(domClients.id, id)).limit(1);
+  if (!client) return { success: false, message: "Domiciliazione non trovata" };
+  const eligibility = sospensioneEligibility(client);
+  if (!eligibility.ok) return { success: false, message: eligibility.reason };
+  if (!html.trim()) return { success: false, message: "Testo email vuoto" };
+
+  const pec = cleanText(client.emailPec);
+  const ordinarie = cleanText(client.emailPosta).split(";").map(s => s.trim()).filter(Boolean);
+  const usaPec = Boolean(pec);
+  const to = usaPec ? pec : ordinarie[0];
+  if (!to) return { success: false, message: "Nessun indirizzo email valido per questa società" };
+  const office = adminEmail();
+  const ccList = [...(usaPec ? ordinarie : ordinarie.slice(1)), office];
+
+  const result = await sendDomMail(usaPec ? "pec" : "ordinaria", {
+    to, cc: ccList.join(","), subject: sospensioneEmailSubject(client),
+    text: html.replace(/<br\s*\/?>/gi, "\n").replace(/<\/p>/gi, "\n\n").replace(/<[^>]+>/g, "").trim(), html,
+    // Replies must reach the office mailbox, not the PEC sender address the message goes out from.
+    replyTo: office,
+  });
+  if (!result.sent) return { success: false, message: `Invio non riuscito (${result.reason})` };
+
+  const sentAt = new Date();
+  await db.update(domClients).set({ sospensioneInviataAt: sentAt, testoSospensione: html }).where(eq(domClients.id, id));
+  revalidatePath(BASE_PATH);
+  return { success: true, sentAt: sentAt.toISOString() };
 }
 
 // Draft the "richiesta ritiro corrispondenza" email for staff to review/edit before sending —
