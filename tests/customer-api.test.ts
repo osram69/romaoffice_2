@@ -7,6 +7,7 @@ import { eq, inArray } from "drizzle-orm";
 import { db, pool } from "@/db";
 import { domClients, domCustomerChallenges, domCustomerSessions, authLimits } from "@/db/schema";
 import { hashPassword, verifyPassword, digest, token, SESSION_COOKIE, CHALLENGE_COOKIE, limit } from "@/lib/customer-auth";
+import { PICK_COOKIE } from "@/lib/customer-pick";
 import { saveEncrypted, removeEncrypted } from "@/lib/dom-archive";
 import { PRESENZA_FILE_BITS } from "@/lib/dom-status";
 import { GET, POST } from "@/app/api/customer/[action]/route";
@@ -107,6 +108,29 @@ test("area clienti: password + registered-mobile SMS and the domiciliazione cont
       await login(); const wrong = sentCode === "000000" ? "999999" : "000000";
       for (let i = 0; i < 5; i++) assert.equal((await request("verify", { code: wrong }, `${CHALLENGE_COOKIE}=${challenge}`)).status, 400);
       assert.equal((await request("verify", { code: sentCode }, `${CHALLENGE_COOKIE}=${challenge}`)).status, 400);
+    });
+    await t.test("one login for several companies: the password lists them, the choice leads to the SMS", async () => {
+      const shared = `shared-${nonce}@example.invalid`; const sharedPassword = `QA-shared-${token()}`; rateKeys.add(`login-account:${shared}`);
+      const sharedHash = await hashPassword(sharedPassword);
+      const [alfa] = await db.insert(domClients).values({ ragioneSociale: "QA Shared Alfa", areaClientiEmail: shared, areaClientiPasswordHash: sharedHash, telefono: phone }).returning();
+      const [beta] = await db.insert(domClients).values({ ragioneSociale: "QA Shared Beta", areaClientiEmail: shared, areaClientiPasswordHash: sharedHash, telefono: phone }).returning();
+      domClientIds.push(alfa.id, beta.id);
+      assert.equal((await request("login", { email: shared, password: "not-the-password-1!" })).status, 401);
+      const r = await request("login", { email: shared, password: sharedPassword });
+      assert.equal(r.status, 200);
+      const data = await r.json();
+      assert.equal(data.step, "choose");
+      assert.deepEqual(data.companies.map((c: { name: string }) => c.name), ["QA Shared Alfa", "QA Shared Beta"]);
+      assert.equal(cookieValue(r, CHALLENGE_COOKIE), "", "no SMS before the company is chosen");
+      const pick = cookieValue(r, PICK_COOKIE); assert.ok(pick); rateKeys.add(`choose:${digest(pick)}`);
+      assert.equal((await request("choose", { clientId: beta.id })).status, 401, "no choice cookie");
+      assert.equal((await request("choose", { clientId: other.id }, `${PICK_COOKIE}=${pick}`)).status, 400, "a company the password did not match");
+      sentPhone = "";
+      const chosen = await request("choose", { clientId: beta.id }, `${PICK_COOKIE}=${pick}`);
+      assert.equal(chosen.status, 200);
+      assert.equal((await chosen.json()).step, "sms");
+      assert.equal(sentPhone, phone);
+      assert.ok(cookieValue(chosen, CHALLENGE_COOKIE));
     });
     await t.test("missing SMS configuration fails closed", async () => {
       delete process.env.TWILIO_ACCOUNT_SID;

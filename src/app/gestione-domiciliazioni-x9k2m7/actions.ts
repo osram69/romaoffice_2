@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { domClients, domCustomerChallenges, domCustomerSessions, domMailScans, domRinnovoPrezzi, serviceCatalog, siteConfig, servicePrices } from "@/db/schema";
 import { requireOperational } from "@/lib/staff-guards";
@@ -493,28 +493,44 @@ export async function sendNewAreaClientiPasswordAction(id: number): Promise<{ su
   if (!client) return { success: false, message: "Domiciliazione non trovata" };
   const to = client.areaClientiEmail?.trim().toLowerCase();
   if (!to) return { success: false, message: "Manca l'email area clienti: inseriscila nella scheda, salva e riprova." };
+  // One email is one login: the new password goes to every company that shares it (they are listed in the form).
+  const group = await sameLoginClients(client);
   const password = generatePassword();
-  await db.update(domClients).set({ areaClientiPasswordHash: await hashPassword(password), mustChangePassword: true }).where(eq(domClients.id, id));
+  const passwordHash = await hashPassword(password);
+  const groupIds = group.map(c => c.id);
+  await db.update(domClients).set({ areaClientiPasswordHash: passwordHash, mustChangePassword: true }).where(inArray(domClients.id, groupIds));
   const mail = buildNewPasswordEmail({ greeting: personalGreeting(client), email: to, password, areaUrl: `${BASE_URL}/area-clienti.html` });
   const result = await sendMail({ to, subject: NEW_PASSWORD_SUBJECT, text: mail.text, html: mail.html, replyTo: "info@romaofficesharing.it" });
   if (!result.sent) {
-    await db.update(domClients).set({ areaClientiPasswordHash: client.areaClientiPasswordHash, mustChangePassword: client.mustChangePassword }).where(eq(domClients.id, id));
+    for (const previous of group) await db.update(domClients).set({ areaClientiPasswordHash: previous.areaClientiPasswordHash, mustChangePassword: previous.mustChangePassword }).where(eq(domClients.id, previous.id));
     return { success: false, message: `Invio non riuscito (${result.reason ?? "errore"}): la password precedente è rimasta valida.` };
   }
-  await db.delete(domCustomerSessions).where(eq(domCustomerSessions.domClientId, id));
-  await db.delete(domCustomerChallenges).where(eq(domCustomerChallenges.domClientId, id));
+  await db.delete(domCustomerSessions).where(inArray(domCustomerSessions.domClientId, groupIds));
+  await db.delete(domCustomerChallenges).where(inArray(domCustomerChallenges.domClientId, groupIds));
   revalidatePath(BASE_PATH);
-  return { success: true, message: `Nuova password inviata a ${to}.` };
+  return { success: true, message: group.length > 1 ? `Nuova password inviata a ${to} (vale per le ${group.length} società con questa email).` : `Nuova password inviata a ${to}.` };
+}
+
+/** The companies that share this client's login email (the client itself included): they all use one password. */
+async function sameLoginClients(client: typeof domClients.$inferSelect) {
+  const email = client.areaClientiEmail?.trim().toLowerCase();
+  if (!email) return [client];
+  const rows = await db.select().from(domClients).where(eq(domClients.areaClientiEmail, email));
+  return rows.some(r => r.id === client.id) ? rows : [client, ...rows];
 }
 
 export async function setAreaClientiPasswordAction(id: number, newPassword: string): Promise<{ success: boolean; message?: string }> {
   "use server";
   await requireOperational(BASE_PATH);
   if (!passwordMeetsPolicy(newPassword)) return { success: false, message: "La password deve avere almeno 12 caratteri e includere maiuscola, minuscola, numero e carattere speciale" };
+  const [client] = await db.select().from(domClients).where(eq(domClients.id, id)).limit(1);
+  if (!client) return { success: false, message: "Domiciliazione non trovata" };
   const passwordHash = await hashPassword(newPassword);
-  await db.update(domClients).set({ areaClientiPasswordHash: passwordHash, mustChangePassword: true }).where(eq(domClients.id, id));
-  await db.delete(domCustomerSessions).where(eq(domCustomerSessions.domClientId, id));
-  await db.delete(domCustomerChallenges).where(eq(domCustomerChallenges.domClientId, id));
+  // One email is one login: the password is set on every company that shares it.
+  const groupIds = (await sameLoginClients(client)).map(c => c.id);
+  await db.update(domClients).set({ areaClientiPasswordHash: passwordHash, mustChangePassword: true }).where(inArray(domClients.id, groupIds));
+  await db.delete(domCustomerSessions).where(inArray(domCustomerSessions.domClientId, groupIds));
+  await db.delete(domCustomerChallenges).where(inArray(domCustomerChallenges.domClientId, groupIds));
   revalidatePath(BASE_PATH);
-  return { success: true };
+  return { success: true, message: groupIds.length > 1 ? `Password impostata su ${groupIds.length} società con la stessa email.` : undefined };
 }

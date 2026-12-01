@@ -26,7 +26,7 @@ export type ConfirmationEmailInput = {
   paymentLabel: string;
   bank?: { holder: string; iban: string; bic: string; bank: string; causale: string; amount: string };
   /** The customer copy carries the Area Clienti access; the admin copy never does. */
-  account: null | { alreadyHadAccess: boolean; email: string; password: string | null; phone: string };
+  account: null | { alreadyHadAccess: boolean; addedCompany?: boolean; email: string; password: string | null; phone: string };
   areaUrl: string;
   /** "Domiciliazione aggiuntiva": the capofila the buyer declared (shown in both copies). */
   parentCompany?: string;
@@ -75,7 +75,9 @@ export function buildConfirmationEmail(i: ConfirmationEmailInput): { html: strin
     onSite: it ? "Pagamento anticipato in sede. Concorda un appuntamento con la reception prima della decorrenza. Nessun deposito cauzionale." : "Payment in advance on site. Arrange a reception appointment before the start date. No security deposit.",
     area: it ? "La tua Area Clienti" : "Your Customer Area",
     areaActive: it ? "La tua Area Clienti è già attiva: puoi compilare online il contratto completo (con i controlli sui campi obbligatori), scaricarlo, firmarlo e ricaricarlo." : "Your Customer Area is already active: you can fill in the full contract online (with checks on required fields), download it, sign it and upload it again.",
-    areaExisting: it ? "Accedi con le credenziali che già utilizzi per compilare online il contratto." : "Sign in with your existing credentials to fill in your contract online.",
+    areaExisting: i.account?.addedCompany
+      ? (it ? "Questa società è stata aggiunta alla tua Area Clienti. Accedi con le credenziali che già utilizzi (stessa email e password): dopo la password ti verrà chiesto di scegliere la società, poi potrai compilare online il contratto." : "This company has been added to your Customer Area. Sign in with your existing credentials (same email and password): after the password you will be asked to choose the company, then you can fill in the contract online.")
+      : (it ? "Accedi con le credenziali che già utilizzi per compilare online il contratto." : "Sign in with your existing credentials to fill in your contract online."),
     user: it ? "Utente (email)" : "User (email)", pass: it ? "Password provvisoria" : "Temporary password",
     sms: it ? `Dopo la password ti verrà inviato un codice SMS al cellulare ${i.account?.phone ?? ""}. Ti consigliamo di cambiare la password al primo accesso.` : `After the password, an SMS code is sent to ${i.account?.phone ?? ""}. We recommend changing the password the first time you sign in.`,
     button: it ? "Accedi all’Area Clienti" : "Open the Customer Area",

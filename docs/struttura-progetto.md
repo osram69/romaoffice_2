@@ -156,3 +156,11 @@ Questo documento descrive lo stato del repository al momento della clonazione (2
 - Le email si impostano dalla pagina *Utenti e password* (anche per gli admin) oppure con SQL: `UPDATE staff_users SET email = 'nome@esempio.it' WHERE username = '...';`. Dalla stessa pagina si possono eliminare gli utenti (non gli admin, né se stessi).
 - Tabelle: colonna `staff_users.email` e `staff_login_challenges`, create da `drizzle/0032_staff_email_2fa.sql` (**da eseguire su Supabase prima del deploy**).
 - L'invio usa lo stesso SMTP del sito: se l'email non parte, il login di chi ha l'email viene rifiutato con un messaggio.
+
+## Area Clienti: più società con lo stesso accesso
+
+- Un cliente con più società può usare **la stessa email di accesso** (`areaClientiEmail`) su tutte le schede: l'indice non è più univoco (`drizzle/0033_area_clienti_shared_email.sql`, **da eseguire su Supabase prima del deploy**).
+- **Login:** email e password trovano tutte le schede con quell'email la cui password coincide. Se è una sola, si va avanti come prima (SMS al cellulare della scheda). Se sono più d'una, il cliente sceglie la società (`choose`) e solo dopo parte l'SMS. L'elenco passa in un cookie firmato di 5 minuti (`src/lib/customer-pick.ts`), niente viene salvato.
+- **Una email = un accesso:** la password cambiata dal cliente, quella impostata dallo staff e quella generata con "Invia nuova password" valgono per tutte le società con la stessa email.
+- **Acquisto online:** se la società è nuova ma l'email ha già un accesso, viene creata la scheda e agganciata a quell'accesso (stessa password, nessuna password provvisoria nuova); la mail di conferma lo dice. La logica è in `planAccountAccess` (`src/lib/order-account.ts`).
+- Ogni sessione resta legata a una sola società: per passare a un'altra si esce e si rientra scegliendola.

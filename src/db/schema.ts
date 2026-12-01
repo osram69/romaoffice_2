@@ -1,4 +1,4 @@
-import { type AnyPgColumn, bigint, boolean, date, integer, jsonb, pgEnum, pgTable, serial, text, timestamp, varchar, uuid, uniqueIndex } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, bigint, boolean, date, integer, jsonb, pgEnum, pgTable, serial, text, timestamp, varchar, uuid, uniqueIndex, index } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 export const orderStatus = pgEnum("order_status", ["pending", "paid", "filled", "signed", "cancelled"]);
@@ -337,11 +337,10 @@ export const domClients = pgTable("dom_clients", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, table => [
-  // Login looks a client up by this email alone — without this, two records sharing the same
-  // area_clienti_email make the lookup silently pick whichever one Postgres returns first,
-  // which can have no password set at all (this happened: a stray test row with the same
-  // email as a real one made login fail with "wrong password" for the real one).
-  uniqueIndex("dom_clients_area_clienti_email_unique").on(table.areaClientiEmail).where(sql`${table.areaClientiEmail} is not null`),
+  // Several companies of the same customer can share one login email: the login lists every record with that email
+  // whose password matches and, if there is more than one, asks which company to enter (see api/customer login/choose).
+  // A plain index (no longer unique) keeps that lookup fast.
+  index("dom_clients_area_clienti_email_idx").on(table.areaClientiEmail).where(sql`${table.areaClientiEmail} is not null`),
 ]);
 
 // Area Clienti sessions/SMS-challenges, keyed directly to the domiciliazione record — replaces

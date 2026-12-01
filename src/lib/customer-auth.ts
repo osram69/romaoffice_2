@@ -35,6 +35,16 @@ export async function verifyPassword(password: string, stored: string | null) {
   const actual = (await derive(password, salt || "invalid-account")).toString("hex");
   return version === "scrypt-v1" && typeof hash === "string" && constantEqual(actual, hash) && stored !== null;
 }
+/** The records, among those sharing a login email (one customer can have several companies), whose stored password
+ * matches. Records without a password are skipped; when nothing is left to compare, a dummy check still runs so the
+ * response time does not reveal whether the email exists. */
+export async function matchingPasswordHolders<T extends { areaClientiPasswordHash: string | null }>(candidates: T[], password: string): Promise<T[]> {
+  const withPassword = candidates.filter(c => c.areaClientiPasswordHash);
+  if (!withPassword.length) { await verifyPassword(password, null); return []; }
+  const matches: T[] = [];
+  for (const candidate of withPassword) if (await verifyPassword(password, candidate.areaClientiPasswordHash)) matches.push(candidate);
+  return matches;
+}
 /** `upload: true` is for file uploads (multipart body, size checked by the route itself); everything else is a small JSON POST. */
 export function protectMutation(req: NextRequest, opts: { upload?: boolean } = {}) {
   const origin = req.headers.get("origin");

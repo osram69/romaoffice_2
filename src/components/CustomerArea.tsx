@@ -32,14 +32,15 @@ const messages = {
 type Client = { ragioneSociale: string; email: string; phone: string; mustChangePassword: boolean };
 type DocKey = "con" | "all" | "mod" | "doc";
 type Profile = { client: Client; hasContract: boolean; docs: Record<DocKey, boolean> };
-type View = "loading" | "login" | "sms" | "dashboard";
+type View = "loading" | "login" | "choose" | "sms" | "dashboard";
+type Company = { id: number; name: string };
 
 export function CustomerArea({ lang }: { lang: Lang }) {
   const it = lang === "it";
   const [view, setView] = useState<View>("loading");
   const [profile, setProfile] = useState<Profile | null>(null);
   const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [showPassword, setShowPassword] = useState(false);
-  const [otp, setOtp] = useState(""); const [phone, setPhone] = useState("");
+  const [otp, setOtp] = useState(""); const [phone, setPhone] = useState(""); const [companies, setCompanies] = useState<Company[]>([]);
   const [newPassword, setNewPassword] = useState(""); const [changingPassword, setChangingPassword] = useState(false);
   const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [notice, setNotice] = useState(""); const [cooldown, setCooldown] = useState(0);
   const [downloading, setDownloading] = useState<DocKey | null>(null);
@@ -76,11 +77,20 @@ export function CustomerArea({ lang }: { lang: Lang }) {
     try {
       if (view === "login") {
         const data = await api("login", { email, password });
-        setPassword(""); setOtp(""); setPhone(data.phone); setCooldown(60); setView("sms");
+        setPassword(""); setOtp("");
+        // Several companies share this email and password: choose which one to enter, then the SMS code follows.
+        if (data.step === "choose") { setCompanies(data.companies as Company[]); setView("choose"); }
+        else { setPhone(data.phone); setCooldown(60); setView("sms"); }
       } else if (view === "sms") {
         await api("verify", { code: otp }); setOtp(""); await loadProfile();
       }
     } catch (e) { setError(textError(e instanceof Error ? e.message : "unavailable")); }
+    finally { setBusy(false); }
+  }
+  async function chooseCompany(id: number) {
+    setBusy(true); setError(""); setNotice("");
+    try { const data = await api("choose", { clientId: id }); setPhone(data.phone); setCooldown(60); setOtp(""); setView("sms"); }
+    catch (e) { setError(textError(e instanceof Error ? e.message : "unavailable")); }
     finally { setBusy(false); }
   }
   async function resend() {
@@ -167,17 +177,18 @@ export function CustomerArea({ lang }: { lang: Lang }) {
     <div className="customer-login-card">
       <span className="login-icon">{view === "sms" ? <Smartphone /> : <UserRound />}</span>
       <div className="login-progress"><span className={view === "sms" ? "complete" : ""}>{view === "sms" ? <Check /> : "01"}{it ? "Credenziali" : "Credentials"}</span><span className={view === "sms" ? "complete" : ""}>02 {it ? "Codice SMS" : "SMS code"}</span></div>
-      <h2 ref={titleRef} tabIndex={-1}>{view === "sms" ? (it ? "Verifica il tuo accesso" : "Verify your sign-in") : (it ? "Accedi all’Area Clienti" : "Sign in to your Customer Area")}</h2>
-      <p className="login-description">{view === "sms" ? (it ? `Abbiamo inviato un codice a ${phone}, il cellulare registrato sul tuo account. Il codice scade dopo 5 minuti.` : `We sent a code to ${phone}, the mobile registered to your account. The code expires after 5 minutes.`) : (it ? "Inserisci l’email e la password associate al tuo account." : "Enter the email and password associated with your account.")}</p>
+      <h2 ref={titleRef} tabIndex={-1}>{view === "sms" ? (it ? "Verifica il tuo accesso" : "Verify your sign-in") : view === "choose" ? (it ? "Scegli la società" : "Choose your company") : (it ? "Accedi all’Area Clienti" : "Sign in to your Customer Area")}</h2>
+      <p className="login-description">{view === "choose" ? (it ? "Con questa email e questa password risultano più società: scegli quella a cui accedere. Il codice SMS arriverà al cellulare registrato per la società scelta." : "This email and password match more than one company: choose the one to open. The SMS code goes to the mobile registered for that company.") : view === "sms" ? (it ? `Abbiamo inviato un codice a ${phone}, il cellulare registrato sul tuo account. Il codice scade dopo 5 minuti.` : `We sent a code to ${phone}, the mobile registered to your account. The code expires after 5 minutes.`) : (it ? "Inserisci l’email e la password associate al tuo account." : "Enter the email and password associated with your account.")}</p>
       <form noValidate onSubmit={submit}>
         {view === "login" && <label htmlFor="customer-email">Email<input required id="customer-email" type="email" autoComplete="username" value={email} maxLength={254} onChange={e => setEmail(e.target.value)} onBlur={e => { const msg = validateEmailField(e.target.value); const invalidEmailMsg = it ? "Inserisci un indirizzo email valido." : "Enter a valid email address."; setError(prev => msg || (prev === invalidEmailMsg ? "" : prev)); }} placeholder={it ? "nome@azienda.it" : "name@company.com"} /></label>}
         {view === "login" && <label htmlFor="customer-password">{it ? "Password" : "Password"}<span className="password-input"><input required id="customer-password" type={showPassword ? "text" : "password"} maxLength={128} autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} /><button type="button" aria-label={it ? (showPassword ? "Nascondi password" : "Mostra password") : (showPassword ? "Hide password" : "Show password")} onClick={() => setShowPassword(s => !s)}>{showPassword ? <EyeOff /> : <Eye />}</button></span></label>}
         {view === "sms" && <label htmlFor="customer-code">{it ? "Codice SMS a 6 cifre" : "6-digit SMS code"}<input id="customer-code" required className="customer-otp" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ""))} placeholder="000000" /></label>}
+        {view === "choose" && <div className="customer-company-list" role="group" aria-label={it ? "Società" : "Companies"} style={{ display: "grid", gap: 8, margin: "4px 0 12px" }}>{companies.map(c => <button key={c.id} type="button" className="button secondary" style={{ justifyContent: "space-between", textAlign: "left" }} disabled={busy} onClick={() => chooseCompany(c.id)}><span>{c.name}</span><ArrowRight /></button>)}</div>}
         {status}
-        <button className="button primary login-submit" disabled={busy || (view === "sms" && otp.length !== 6)}>{busy ? <LoaderCircle className="spin" /> : view === "sms" ? <ShieldCheck /> : <ArrowRight />}{view === "sms" ? (it ? "Verifica e accedi" : "Verify & sign in") : (it ? "Continua con SMS" : "Continue with SMS")}</button>
+        {view !== "choose" && <button className="button primary login-submit" disabled={busy || (view === "sms" && otp.length !== 6)}>{busy ? <LoaderCircle className="spin" /> : view === "sms" ? <ShieldCheck /> : <ArrowRight />}{view === "sms" ? (it ? "Verifica e accedi" : "Verify & sign in") : (it ? "Continua con SMS" : "Continue with SMS")}</button>}
       </form>
       {view === "sms" && <div className="login-resend"><span>{it ? "Non hai ricevuto il codice?" : "Didn’t receive your code?"}</span><button className="text-button" disabled={busy || cooldown > 0} onClick={resend}>{cooldown ? (it ? `Invia di nuovo tra ${cooldown}s` : `Resend in ${cooldown}s`) : (it ? "Invia un nuovo codice" : "Send a new code")}</button></div>}
-      {view !== "login" && <button className="login-back text-button" onClick={() => { setView("login"); setError(""); setNotice(""); setPassword(""); setOtp(""); }}><ArrowLeft />{it ? "Torna all’accesso" : "Back to sign-in"}</button>}
+      {view !== "login" && <button className="login-back text-button" onClick={() => { setView("login"); setError(""); setNotice(""); setPassword(""); setOtp(""); setCompanies([]); }}><ArrowLeft />{it ? "Torna all’accesso" : "Back to sign-in"}</button>}
       <div className="login-note"><LockKeyhole /><p>{it ? "L’accesso è riservato ai clienti registrati dalla reception. Password dimenticata o non ricevuta?" : "Access is for customers registered by reception. Forgot your password or never received one?"} <a href="mailto:info@romaofficesharing.it">{it ? "Contattaci" : "Contact us"}</a>.</p></div>
       <p className="login-privacy"><LegalLinkModal label={it ? "Informativa privacy" : "Privacy notice"} title={it ? "Informativa Privacy" : "Privacy Notice"}><PrivacyNoticeContent lang={lang}/></LegalLinkModal><span>·</span><a href="tel:+390621116268"><Phone />+39 06 21.11.6268</a></p>
     </div>

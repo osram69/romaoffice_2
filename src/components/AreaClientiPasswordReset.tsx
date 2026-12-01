@@ -17,7 +17,7 @@ export function AreaClientiPasswordReset({ id, hasPassword, loginEmail }: { id: 
     const result = await setAreaClientiPasswordAction(id, password);
     setBusy(false);
     if (result.success) {
-      setStatus({ text: "Password impostata. Al prossimo accesso il cliente dovrà cambiarla.", color: "green" });
+      setStatus({ text: `Password impostata. Al prossimo accesso il cliente dovrà cambiarla.${result.message ? ` ${result.message}` : ""}`, color: "green" });
       setPassword(""); setOpen(false);
     } else {
       setStatus({ text: result.message || "Errore", color: "red" });
@@ -41,7 +41,7 @@ export function AreaClientiPasswordReset({ id, hasPassword, loginEmail }: { id: 
           {hasPassword ? "Reset password area clienti" : "Imposta password area clienti"}
         </button>
         {loginEmail && (
-          <button type="button" className="gestione-btn gestione-btn-blue" disabled={busy} onClick={sendNew} title={`Genera una nuova password e la invia a ${loginEmail}`}>
+          <button type="button" className="gestione-btn gestione-btn-blue" disabled={busy} onClick={sendNew} title={`Genera una nuova password e la invia a ${loginEmail} (vale per tutte le società con questa email)`}>
             {busy ? "Invio..." : "Invia nuova password al cliente"}
           </button>
         )}
@@ -60,6 +60,7 @@ export function AreaClientiPasswordReset({ id, hasPassword, loginEmail }: { id: 
         {status && <span style={{ fontSize: 12, color: status.color }}>{status.text}</span>}
       </div>
       <PasswordRequirementsList password={password} lang="it" />
+      <span style={{ fontSize: 12, color: "#666" }}>Se altre società usano la stessa email di accesso, la password viene impostata anche su quelle: l’accesso è uno solo.</span>
     </div>
   );
 }

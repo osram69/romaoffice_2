@@ -1,10 +1,11 @@
 import { randomInt } from "node:crypto";
 import { NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { domClients, domCustomerChallenges, domCustomerSessions } from "@/db/schema";
-import { CHALLENGE_COOKIE, SESSION_COOKIE, OTP_SECONDS, SESSION_SECONDS, CustomerError, clientIp, constantEqual, digest, failed, getDomCustomer, hashPassword, json, limit, maskPhone, otpDigest, protectMutation, sendLoginSms, setCookie, token, verifyPassword } from "@/lib/customer-auth";
+import { CHALLENGE_COOKIE, SESSION_COOKIE, OTP_SECONDS, SESSION_SECONDS, CustomerError, clientIp, constantEqual, digest, failed, getDomCustomer, hashPassword, json, limit, maskPhone, matchingPasswordHolders, otpDigest, protectMutation, sendLoginSms, setCookie, token } from "@/lib/customer-auth";
+import { PICK_COOKIE, PICK_SECONDS, readPick, signPick } from "@/lib/customer-pick";
 import { readClientDocDecrypted, readDecrypted } from "@/lib/dom-archive";
 import { smsBypassEnabled } from "@/lib/sms-bypass";
 import { PRESENZA_FILE_BITS } from "@/lib/dom-status";
@@ -15,6 +16,25 @@ type Props = { params: Promise<{ action: string }> };
 export const dynamic = "force-dynamic";
 const credentials = z.object({ email: z.string().email().max(254), password: z.string().min(1).max(256), lang: z.enum(["it", "en"]).default("it") });
 const language = (v: unknown) => v === "en" ? "en" : "it";
+
+/** Sends the SMS code to the company's registered mobile and opens the challenge the code is checked against. */
+async function startSmsChallenge(client: typeof domClients.$inferSelect, email: string, lang: "it" | "en") {
+  // Debug-only shortcut (set via env, never in source): skips the real SMS send and phone
+  // validation below for this one address, using a fixed code instead — for testing without
+  // burning SMS credits. Unset DEBUG_BYPASS_EMAIL, or switch it off in Configurazione Web, to disable it.
+  const bypassEmail = process.env.DEBUG_BYPASS_EMAIL?.trim().toLowerCase();
+  const isBypass = Boolean(bypassEmail && email === bypassEmail) && await smsBypassEnabled();
+  const phone = isBypass ? "" : normalizePhone(client.telefono || "");
+  if (!isBypass && !/^\+[1-9]\d{7,14}$/.test(phone)) throw new CustomerError("phoneInvalid", 503);
+  const raw = token(); const code = isBypass ? (process.env.DEBUG_BYPASS_CODE || "888888") : String(randomInt(0, 1_000_000)).padStart(6, "0");
+  const codeHash = otpDigest(raw, code);
+  if (!isBypass) await sendLoginSms(phone, code, lang);
+  await db.delete(domCustomerChallenges).where(eq(domCustomerChallenges.domClientId, client.id));
+  await db.insert(domCustomerChallenges).values({ domClientId: client.id, tokenHash: digest(raw), codeHash, expiresAt: new Date(Date.now() + OTP_SECONDS * 1000) });
+  const response = json({ step: "sms", phone: maskPhone(phone || client.telefono || "debug"), resendAfter: 60, expiresIn: OTP_SECONDS });
+  setCookie(response, CHALLENGE_COOKIE, raw, OTP_SECONDS);
+  return response;
+}
 
 export async function GET(req: NextRequest, { params }: Props) {
   try {
@@ -57,23 +77,28 @@ export async function POST(req: NextRequest, { params }: Props) {
       const email = data.data.email.trim().toLowerCase();
       await limit(`login-ip:${clientIp(req)}`, 40, 900);
       await limit(`login-account:${email}`, 8, 900);
-      const [client] = await db.select().from(domClients).where(eq(domClients.areaClientiEmail, email)).limit(1);
-      const valid = await verifyPassword(data.data.password, client?.areaClientiPasswordHash ?? null);
-      if (!valid || !client) throw new CustomerError("credentials", 401);
-      // Debug-only shortcut (set via env, never in source): skips the real SMS send and phone
-      // validation below for this one address, using a fixed code instead — for testing without
-      // burning SMS credits. Unset DEBUG_BYPASS_EMAIL, or switch it off in Configurazione Web, to disable it.
-      const bypassEmail = process.env.DEBUG_BYPASS_EMAIL?.trim().toLowerCase();
-      const isBypass = Boolean(bypassEmail && email === bypassEmail) && await smsBypassEnabled();
-      const phone = isBypass ? "" : normalizePhone(client.telefono || "");
-      if (!isBypass && !/^\+[1-9]\d{7,14}$/.test(phone)) throw new CustomerError("phoneInvalid", 503);
-      const raw = token(); const code = isBypass ? (process.env.DEBUG_BYPASS_CODE || "888888") : String(randomInt(0, 1_000_000)).padStart(6, "0");
-      const codeHash = otpDigest(raw, code);
-      if (!isBypass) await sendLoginSms(phone, code, data.data.lang);
-      await db.delete(domCustomerChallenges).where(eq(domCustomerChallenges.domClientId, client.id));
-      await db.insert(domCustomerChallenges).values({ domClientId: client.id, tokenHash: digest(raw), codeHash, expiresAt: new Date(Date.now() + OTP_SECONDS * 1000) });
-      const response = json({ step: "sms", phone: maskPhone(phone || client.telefono || "debug"), resendAfter: 60, expiresIn: OTP_SECONDS });
-      setCookie(response, CHALLENGE_COOKIE, raw, OTP_SECONDS);
+      // The same email can belong to several companies of one customer: keep those whose password matches.
+      const matches = await matchingPasswordHolders(await db.select().from(domClients).where(eq(domClients.areaClientiEmail, email)).orderBy(asc(domClients.ragioneSociale)).limit(20), data.data.password);
+      if (!matches.length) throw new CustomerError("credentials", 401);
+      if (matches.length > 1) {
+        const response = json({ step: "choose", companies: matches.map(c => ({ id: c.id, name: c.ragioneSociale })) });
+        setCookie(response, PICK_COOKIE, signPick(matches.map(c => c.id)), PICK_SECONDS);
+        return response;
+      }
+      return await startSmsChallenge(matches[0], email, data.data.lang);
+    }
+    if (action === "choose") {
+      // Second step for a customer with several companies: the company picked among those the password matched.
+      const pickCookie = req.cookies.get(PICK_COOKIE)?.value;
+      const allowed = readPick(pickCookie);
+      if (!pickCookie || !allowed) throw new CustomerError("expired", 401);
+      await limit(`choose:${digest(pickCookie)}`, 10, 600);
+      const id = typeof body.clientId === "number" ? body.clientId : Number.NaN;
+      if (!allowed.includes(id)) throw new CustomerError("invalid", 400);
+      const [client] = await db.select().from(domClients).where(eq(domClients.id, id)).limit(1);
+      if (!client?.areaClientiPasswordHash || !client.areaClientiEmail) throw new CustomerError("expired", 401);
+      const response = await startSmsChallenge(client, client.areaClientiEmail.trim().toLowerCase(), language(body.lang));
+      setCookie(response, PICK_COOKIE, "", 0);
       return response;
     }
     if (action === "verify" || action === "resend") {
@@ -119,7 +144,7 @@ export async function POST(req: NextRequest, { params }: Props) {
       const challenge = req.cookies.get(CHALLENGE_COOKIE)?.value;
       if (challenge) await db.delete(domCustomerChallenges).where(eq(domCustomerChallenges.tokenHash, digest(challenge)));
       const response = json({ ok: true });
-      setCookie(response, SESSION_COOKIE, "", 0); setCookie(response, CHALLENGE_COOKIE, "", 0);
+      setCookie(response, SESSION_COOKIE, "", 0); setCookie(response, CHALLENGE_COOKIE, "", 0); setCookie(response, PICK_COOKIE, "", 0);
       return response;
     }
     if (action === "set-password") {
@@ -127,7 +152,8 @@ export async function POST(req: NextRequest, { params }: Props) {
       const data = z.object({ password: z.string().max(PASSWORD_MAX_LENGTH).refine(passwordMeetsPolicy) }).safeParse(body);
       if (!data.success) throw new CustomerError("password");
       const passwordHash = await hashPassword(data.data.password);
-      await db.update(domClients).set({ areaClientiPasswordHash: passwordHash, mustChangePassword: false }).where(eq(domClients.id, client.id));
+      // One email is one login: the new password is valid for every company that shares it.
+      await db.update(domClients).set({ areaClientiPasswordHash: passwordHash, mustChangePassword: false }).where(client.areaClientiEmail ? eq(domClients.areaClientiEmail, client.areaClientiEmail) : eq(domClients.id, client.id));
       return json({ ok: true });
     }
     throw new CustomerError("notFound", 404);
