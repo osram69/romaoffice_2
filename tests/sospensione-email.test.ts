@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildSospensioneEmailHtml, longDate, shortDate, sospensioneEligibility, sospensioneEmailSubject, suspensionDeadline } from "../src/lib/dom-sospensione-email";
+import { buildSospensioneEmailHtml, longDate, noticeSentDay, shortDate, sospensioneEligibility, sospensioneEmailSubject, suspensionDeadline } from "../src/lib/dom-sospensione-email";
 
 // 23/11/2026 is a Monday.
 const monday = new Date("2026-11-23T10:00:00Z");
@@ -31,13 +31,13 @@ test("the subject names the company", () => {
   assert.equal(sospensioneEmailSubject({ ragioneSociale: "R4B  S.r.l.s." }), "Sospensione servizio di domiciliazione e ritiro corrispondenza per mancato pagamento R4B S.r.l.s. - Roma Office Sharing");
 });
 
-test("the text follows the model letter", () => {
+test("the text carries the notice date, the expiry date and the deadline", () => {
   const html = buildSospensioneEmailHtml(client, monday);
-  const text = html.replace(/<br\s*\/?>/g, "\n").replace(/<[^>]+>/g, "");
+  const text = html.replace(/<br\s*\/?>/g, "\n").replace(/<\/p>/g, "\n").replace(/<[^>]+>/g, "");
   assert.match(text, /^Buongiorno Sig\. Samartinaro,/);
-  assert.match(text, /non avendo ricevuto né risposta alla PEC di avviso scadenza inviata in data 3\/11\/2026, né pagamento del rinnovo del servizio di domiciliazione sede legale per la R4B S\.r\.l\.s\., scaduto in data 20\/11\/2026, il servizio di ritiro corrispondenza e domiciliazione verrà sospeso a partire da oggi fino a pagamento avvenuto\./);
-  assert.match(text, /entro la data del 30 Novembre 2026 la domiciliazione verrà considerata decaduta con conseguente comunicazione alla Agenzia Delle Entrate\./);
-  assert.match(text, /Cordiali saluti\nAmministrazione Roma Office Sharing$/);
+  assert.match(text, /La informiamo che, non avendo ricevuto né risposta all’avviso di scadenza inviato via PEC in data 3\/11\/2026, né il pagamento del rinnovo del servizio di domiciliazione sede legale per la società R4B S\.r\.l\.s\., scaduto in data 20\/11\/2026, il servizio di ritiro corrispondenza e domiciliazione è sospeso a partire da oggi e fino a pagamento avvenuto\./);
+  assert.match(text, /entro il 30 Novembre 2026, la domiciliazione sarà considerata decaduta, con conseguente comunicazione all’Agenzia delle Entrate\./);
+  assert.match(text, /Cordiali saluti\nAmministrazione Roma Office Sharing\n?$/);
 });
 
 test("greeting: Sig.ra for a woman's name, plain Buongiorno when the name is unknown", () => {
@@ -45,9 +45,14 @@ test("greeting: Sig.ra for a woman's name, plain Buongiorno when the name is unk
   assert.match(buildSospensioneEmailHtml({ ...client, amministratore: null, personaRif: null }, monday), /<p>Buongiorno,<\/p>/);
 });
 
-test("without a recorded notice date or a PEC the text still reads well", () => {
-  const html = buildSospensioneEmailHtml({ ...client, scadenzaInviataAt: null, emailPec: null }, monday);
-  assert.match(html, /alla email di avviso scadenza inviata, né pagamento/);
+test("the recorded day of the expiry notice is used, a typed one fills in when none was recorded", () => {
+  assert.equal(noticeSentDay(client), "2026-11-03");
+  assert.equal(noticeSentDay({ scadenzaInviataAt: null }), null);
+  const unrecorded = { ...client, scadenzaInviataAt: null };
+  assert.match(buildSospensioneEmailHtml(unrecorded, monday), /avviso di scadenza inviato via PEC, né il pagamento/, "no date: the sentence still reads well");
+  assert.match(buildSospensioneEmailHtml(unrecorded, monday, "2026-11-05"), /inviato via PEC in data <strong>5\/11\/2026<\/strong>/);
+  assert.match(buildSospensioneEmailHtml(unrecorded, monday, "boh"), /inviato via PEC, né/, "a date that is not a date is ignored");
+  assert.match(buildSospensioneEmailHtml({ ...unrecorded, emailPec: null }, monday), /inviato via email, né/);
 });
 
 test("a company name with special characters is escaped", () => {

@@ -54,14 +54,24 @@ export function sospensioneEligibility(client: Pick<DomClient, "scadenzaDom" | "
   return { ok: true };
 }
 
-/** Draft of the suspension notice: staff review it before sending. */
-export function buildSospensioneEmailHtml(client: Pick<DomClient, "ragioneSociale" | "amministratore" | "personaRif" | "scadenzaDom" | "scadenzaInviataAt" | "emailPec">, now = new Date()): string {
+/** The day the expiry notice went out (YYYY-MM-DD, Rome) when it was recorded, otherwise null. */
+export function noticeSentDay(client: Pick<DomClient, "scadenzaInviataAt">): string | null {
+  return client.scadenzaInviataAt ? romeDay(client.scadenzaInviataAt) : null;
+}
+
+/**
+ * Draft of the suspension notice: staff review it before sending. `noticeDate` (YYYY-MM-DD) overrides the recorded day the
+ * expiry notice was sent, for notices sent before the date was recorded; without either, the sentence has no date.
+ */
+export function buildSospensioneEmailHtml(client: Pick<DomClient, "ragioneSociale" | "amministratore" | "personaRif" | "scadenzaDom" | "scadenzaInviataAt" | "emailPec">, now = new Date(), noticeDate?: string | null): string {
   const greeting = personalGreeting(client) || "Buongiorno,";
-  const notice = cleanText(client.emailPec) ? "PEC" : "email";
-  const noticeDate = client.scadenzaInviataAt ? ` inviata in data ${shortDate(romeDay(client.scadenzaInviataAt))}` : " inviata";
-  const expired = client.scadenzaDom ? ` scaduto in data <strong>${shortDate(client.scadenzaDom)}</strong>,` : "";
+  const channel = cleanText(client.emailPec) ? "via PEC" : "via email";
+  const day = noticeDate && /^\d{4}-\d{2}-\d{2}$/.test(noticeDate) ? noticeDate : noticeSentDay(client);
+  const sent = `inviato ${channel}${day ? ` in data <strong>${shortDate(day)}</strong>` : ""}`;
+  const expired = client.scadenzaDom ? `, scaduto in data <strong>${shortDate(client.scadenzaDom)}</strong>` : "";
   return `<p>${escapeHtml(greeting)}</p>
-<p>con la presente si comunica che non avendo ricevuto né risposta alla ${notice} di avviso scadenza${noticeDate}, né pagamento del rinnovo del servizio di domiciliazione sede legale per la <strong>${escapeHtml(oneLine(client.ragioneSociale))}</strong>,${expired} il servizio di ritiro corrispondenza e domiciliazione verrà sospeso a partire da oggi fino a pagamento avvenuto.</p>
-<p>Qualora il pagamento non pervenga entro la data del <strong>${longDate(suspensionDeadline(now))}</strong> la domiciliazione verrà considerata decaduta con conseguente comunicazione alla Agenzia Delle Entrate.</p>
+<p>con la presente La informiamo che, non avendo ricevuto né risposta all’avviso di scadenza ${sent}, né il pagamento del rinnovo del servizio di domiciliazione sede legale per la società <strong>${escapeHtml(oneLine(client.ragioneSociale))}</strong>${expired}, il servizio di ritiro corrispondenza e domiciliazione è sospeso a partire da oggi e fino a pagamento avvenuto.</p>
+<p>Qualora il pagamento non pervenga entro il <strong>${longDate(suspensionDeadline(now))}</strong>, la domiciliazione sarà considerata decaduta, con conseguente comunicazione all’Agenzia delle Entrate.</p>
+<p>Per regolarizzare la posizione o per qualsiasi chiarimento può rispondere a questa email.</p>
 <p>Cordiali saluti<br>Amministrazione Roma Office Sharing</p>`;
 }

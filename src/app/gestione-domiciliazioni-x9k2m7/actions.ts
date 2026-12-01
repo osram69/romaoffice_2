@@ -8,7 +8,7 @@ import { decryptBytes, readMailScanDecrypted, removeEncrypted, removeMailScanEnc
 import { PRESENZA_FILE_BITS, cleanText, isPostale } from "@/lib/dom-status";
 import { buildScadenzaEmailHtml, contractMonths, personalGreeting, defaultScontoApplicabile, postalRenewalPrices, scadenzaDefaultMonths, scadenzaEmailSubject, scadenzaOfferMonths } from "@/lib/dom-scadenza-email";
 import { buildRitiroEmailHtml, ritiroEmailSubject } from "@/lib/dom-ritiro-email";
-import { buildSospensioneEmailHtml, sospensioneEligibility, sospensioneEmailSubject } from "@/lib/dom-sospensione-email";
+import { buildSospensioneEmailHtml, noticeSentDay, romeDay, sospensioneEligibility, sospensioneEmailSubject } from "@/lib/dom-sospensione-email";
 import { adminEmail, sendDomMail, sendMail, type DomMailAccount } from "@/lib/mailer";
 import { generatePassword } from "@/lib/order-account";
 import { buildNewPasswordEmail, NEW_PASSWORD_SUBJECT } from "@/lib/customer-password-email";
@@ -427,7 +427,7 @@ export async function inviaScadenzaAction(formData: FormData): Promise<{ success
 // Draft the suspension notice (PEC) for a domiciliation that expired without payment, for staff to review before sending.
 // A text that was already sent (testoSospensione) is shown again unless `regenerate` asks for a fresh one, whose payment
 // deadline counts from today. Only possible once the expiry notice has been sent and the domiciliation has expired.
-export async function getSospensioneDraftAction(id: number, regenerate = false): Promise<{ success: boolean; message?: string; subject?: string; html?: string; sentAt?: string | null; hasPec?: boolean }> {
+export async function getSospensioneDraftAction(id: number, regenerate = false, noticeDate?: string): Promise<{ success: boolean; message?: string; subject?: string; html?: string; sentAt?: string | null; hasPec?: boolean; noticeDate?: string | null }> {
   "use server";
   await requireOperational(BASE_PATH);
   const [client] = await db.select().from(domClients).where(eq(domClients.id, id)).limit(1);
@@ -438,7 +438,8 @@ export async function getSospensioneDraftAction(id: number, regenerate = false):
   return {
     success: true,
     subject: sospensioneEmailSubject(client),
-    html: stored || buildSospensioneEmailHtml(client),
+    html: stored || buildSospensioneEmailHtml(client, new Date(), noticeDate),
+    noticeDate: noticeSentDay(client),
     sentAt: client.sospensioneInviataAt ? client.sospensioneInviataAt.toISOString() : null,
     hasPec: Boolean(cleanText(client.emailPec)),
   };
@@ -476,7 +477,10 @@ export async function inviaSospensioneAction(formData: FormData): Promise<{ succ
   if (!result.sent) return { success: false, message: `Invio non riuscito (${result.reason})` };
 
   const sentAt = new Date();
-  await db.update(domClients).set({ sospensioneInviataAt: sentAt, testoSospensione: html }).where(eq(domClients.id, id));
+  // An expiry notice sent before its date was recorded: the day staff typed in the panel is kept from now on.
+  const typed = String(formData.get("noticeDate") ?? "");
+  const noticeAt = !client.scadenzaInviataAt && /^\d{4}-\d{2}-\d{2}$/.test(typed) && typed <= romeDay(sentAt) ? new Date(`${typed}T12:00:00Z`) : null;
+  await db.update(domClients).set({ sospensioneInviataAt: sentAt, testoSospensione: html, ...(noticeAt ? { scadenzaInviataAt: noticeAt } : {}) }).where(eq(domClients.id, id));
   revalidatePath(BASE_PATH);
   return { success: true, sentAt: sentAt.toISOString() };
 }

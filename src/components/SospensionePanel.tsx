@@ -15,6 +15,9 @@ export function SospensionePanel({ id, lastSentAt, hasPec }: { id: number; lastS
   const [loading, setLoading] = useState(true);
   const [subject, setSubject] = useState("");
   const [sentAt, setSentAt] = useState<string | null>(lastSentAt);
+  // Day the expiry notice was sent: recorded by the site for notices sent from now on; for older ones staff type it here.
+  const [noticeDate, setNoticeDate] = useState("");
+  const [noticeRecorded, setNoticeRecorded] = useState(false);
   const [status, setStatus] = useState<{ text: string; color: string } | null>(null);
   const [sending, setSending] = useState(false);
 
@@ -27,14 +30,20 @@ export function SospensionePanel({ id, lastSentAt, hasPec }: { id: number; lastS
     return window.tinymce?.get(editorId)?.getContent() ?? pendingHtml.current ?? "";
   }
 
-  async function load(regenerate = false) {
+  async function load(regenerate = false, date?: string) {
     setLoading(true);
     setStatus(null);
-    const draft = await getSospensioneDraftAction(id, regenerate);
+    const draft = await getSospensioneDraftAction(id, regenerate, date);
     setLoading(false);
     if (!draft.success) { setStatus({ text: draft.message || "Errore", color: "red" }); return; }
     setSubject(draft.subject || "");
+    if (draft.noticeDate) { setNoticeDate(draft.noticeDate); setNoticeRecorded(true); }
     setEditorContent(draft.html || "");
+  }
+  // Changing the day rewrites the text from the model (manual edits to it are lost), like the options of the expiry email.
+  function changeNoticeDate(value: string) {
+    setNoticeDate(value);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) void load(true, value);
   }
 
   useEffect(() => {
@@ -67,6 +76,7 @@ export function SospensionePanel({ id, lastSentAt, hasPec }: { id: number; lastS
     const formData = new FormData();
     formData.set("id", String(id));
     formData.set("html", html);
+    if (!noticeRecorded && noticeDate) formData.set("noticeDate", noticeDate);
     const result = await inviaSospensioneAction(formData);
     setSending(false);
     if (result.success && result.sentAt) setSentAt(result.sentAt);
@@ -81,10 +91,17 @@ export function SospensionePanel({ id, lastSentAt, hasPec }: { id: number; lastS
       <p style={{ margin: "0 0 8px", fontSize: 12, color: "#555" }}>
         {hasPec ? "Destinatario: PEC della società, con le email ordinarie e l’indirizzo dell’amministrazione in copia." : "La società non ha una PEC: destinatario la prima email ordinaria (le altre e l’amministrazione in copia)."} Le risposte arrivano all’amministrazione. La data limite di pagamento è tra una settimana (se cade di sabato o domenica, il lunedì dopo): modificala nel testo se serve.
       </p>
-      <div className="gestione-field" style={{ marginBottom: 8 }}>
-        <label>Oggetto</label>
-        <input value={subject} readOnly />
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-end", marginBottom: 8 }}>
+        <div className="gestione-field" style={{ flex: "2 1 260px", minWidth: 0 }}>
+          <label>Oggetto</label>
+          <input value={subject} readOnly />
+        </div>
+        <div className="gestione-field" style={{ width: 190 }}>
+          <label>Avviso di scadenza inviato il</label>
+          <input type="date" value={noticeDate} max={new Date().toLocaleDateString("en-CA")} readOnly={noticeRecorded} disabled={busy} onChange={e => changeNoticeDate(e.target.value)} />
+        </div>
       </div>
+      {!noticeRecorded && !noticeDate && <p style={{ margin: "0 0 8px", fontSize: 12, color: "#9a6700", fontWeight: 600 }}>La data dell’avviso di scadenza non è registrata (inviato prima che il sito la memorizzasse): indicala per inserirla nel testo.</p>}
       <div className="gestione-field" style={{ marginBottom: 8 }}>
         <label>Testo email — verificalo prima di inviare</label>
         <textarea id={editorId} defaultValue="" />
