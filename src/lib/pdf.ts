@@ -4,6 +4,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf
 import { bankTransfer, formatEur, copyFor, shortServiceLabel, validity, type Lang, type ProductOffer, type Quote } from "./pricing";
 import { formatCompanyAddress, type RequestData } from "./request";
 import { termsText } from "./offer-terms";
+import { appendAuthorizationPage } from "./authorization-page";
 
 /** Human-readable PDF attachment/download filename — word order differs by language, not just the noun. */
 export function requestPdfFilename(serviceCode: string, lang: Lang, orderRef: string): string {
@@ -91,7 +92,7 @@ class Writer {
 }
 
 /** Builds the domiciliation request module (modulo di richiesta) as a PDF. */
-export async function buildRequestPdf(opts: { data: RequestData; lang: Lang; shortRef: string; paymentMethod: string; product: ProductOffer; priced: Quote }): Promise<Uint8Array> {
+export async function buildRequestPdf(opts: { data: RequestData; lang: Lang; shortRef: string; paymentMethod: string; product: ProductOffer; priced: Quote; createdAt: Date }): Promise<Uint8Array> {
   const { data, lang, shortRef } = opts;
   const it = lang === "it";
   const product = opts.product; const postal = product.code === "postal"; const copy = copyFor(product.code, lang);
@@ -213,6 +214,11 @@ export async function buildRequestPdf(opts: { data: RequestData; lang: Lang; sho
     const width = writer.font.widthOfTextAtSize(label, 7);
     page.drawText(label, { x: PAGE_W - MARGIN - width, y: 20, size: 7, font: writer.font, color: GREY });
   });
+
+  // Legal-address service only (the postal one gives no registered office): Cube Engineering's authorization to use the
+  // address, as a letter on its own last page. Added after the footer loop, so it has its own letterhead and footer and
+  // does not change the "n / total" numbering of the request module.
+  if (!postal) await appendAuthorizationPage(pdf, { companyName: data.companyName, representativeName: data.representativeName, startDate: data.startDate, companyExists: data.companyExists, shortRef, date: opts.createdAt });
 
   return pdf.save();
 }

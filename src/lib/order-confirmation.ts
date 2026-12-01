@@ -59,7 +59,7 @@ export async function sendRequestConfirmation(order: OrderRow, data: RequestData
   const customerMail = buildConfirmationEmail({ ...common, parentCompany, account });
   const adminMail = buildConfirmationEmail({ ...common, parentCompany, adminNotice, account: null });
 
-  const pdf = Buffer.from(await buildRequestPdf({ data, lang, shortRef, paymentMethod, product, priced }));
+  const pdf = Buffer.from(await buildRequestPdf({ data, lang, shortRef, paymentMethod, product, priced, createdAt: order.createdAt }));
   const attachments = [{ filename: requestPdfFilename(product.code, lang, orderId), content: pdf, contentType: "application/pdf" }];
 
   const sent = await db.transaction(async tx => {
