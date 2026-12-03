@@ -12,7 +12,7 @@ import { servicePrices, standardOfferRequests, orders, otpVerifications, authLim
 import { getCatalog, getOffer } from "@/lib/catalog";
 import { quote } from "@/lib/pricing";
 import { termsText } from "@/lib/offer-terms";
-import { buildStandardOfferEmail } from "@/lib/standard-offer";
+import { buildStandardOfferEmail } from "@/lib/standard-offer-email";
 import { requestModuleFilename } from "@/lib/request-module";
 import { ORDER_COOKIE } from "@/lib/order-access";
 import { markOrderPaidAndNotify } from "@/lib/order-payment";
@@ -32,8 +32,7 @@ test("database offers, immutable attachments and postal checkout", async t => {
   const previous = vars.map(key => [key, process.env[key]] as const);
   Object.assign(process.env, { AUTH_SECRET: process.env.AUTH_SECRET || randomUUID() + randomUUID(), SMTP_HOST: "127.0.0.1", SMTP_PORT: String(smtp.port), SMTP_USER: "local-test-user", SMTP_PASS: nonce, MAIL_FROM: "test@example.invalid", ADMIN_EMAIL: "admin@example.invalid", TWILIO_ACCOUNT_SID: "TEST_ONLY", TWILIO_API_KEY: "TEST_ONLY", TWILIO_API_KEY_SECRET: nonce, TWILIO_FROM: "+15005550006", TRUSTED_CLIENT_IP_HEADER: "x-test-ip", SUMUP_API_KEY: "TEST_ONLY", SUMUP_MERCHANT_CODE: "MC_TEST_ONLY" });
   let code = ""; let smsPhone = ""; let paymentBody: { amount?: number; currency?: string; checkout_reference?: string; redirect_url?: string } = {};
-  let orderId = "", cookie = ""; let createdFixture = false; const offerIds: string[] = []; const rateKeys = new Set([`standard-offer-ip:${nonce}`, `standard-offer-email:${email}`, `order-email:${email}`, `order-sms:${phone}`]);
-  const attachmentPath = join(process.cwd(), "public", requestModuleFilename("postal"));
+  let orderId = "", cookie = ""; const offerIds: string[] = []; const rateKeys = new Set([`standard-offer-ip:${nonce}`, `standard-offer-email:${email}`, `order-email:${email}`, `order-sms:${phone}`]);
   const makeRequest = (path: string, body: object, access = "") => new NextRequest(`http://localhost:3000${path}`, { method: "POST", headers: { "Content-Type": "application/json", Origin: "http://localhost:3000", "x-test-ip": nonce, ...(access ? { Cookie: access } : {}) }, body: JSON.stringify(body) });
   globalThis.fetch = (async (url: RequestInfo | URL, options?: RequestInit) => {
     const address = String(url);
@@ -71,23 +70,15 @@ test("database offers, immutable attachments and postal checkout", async t => {
       const text = termsText(product, "it");
       for (const expected of ["Logo aziendale esposto al piano (su richiesta)", "5 aperture/mese incluse", "entro le 24h", "40€/mese", "50€", "max 5 faldoni", "Pagamento anticipato", "non è previsto deposito cauzionale"]) assert.ok(text.includes(expected), expected);
     });
-    await t.test("standard offer attaches exactly the original bytes and is idempotent", async () => {
-      let original: Buffer;
-      try { original = await readFile(attachmentPath); }
-      catch {
-        const missingId = randomUUID();
-        assert.equal((await offerApi(makeRequest("/api/standard-offer", { requestId: missingId, service: "postal", lang: "it", title: "Mr", firstName: "Mario", lastName: "Rossi", email, consent: true }))).status, 503);
-        const doc = await PDFDocument.create(); doc.addPage().drawText("TEST FIXTURE ONLY - NOT THE CUSTOMER'S ORIGINAL MODULE"); original = Buffer.from(await doc.save());
-        await writeFile(attachmentPath, original, { flag: "wx" }); createdFixture = true;
-      }
+    await t.test("standard offer links the online request form, attaches no PDF, and is idempotent", async () => {
       const requestId = randomUUID(); offerIds.push(requestId);
       const data = { requestId, service: "postal" as const, lang: "it" as const, title: "Mr" as const, firstName: "Mario", lastName: "Rossi", email, notes: "", consent: true as const };
-      const mail = buildStandardOfferEmail(data, product, original); assert.strictEqual(mail.attachments![0].content, original); assert.equal(mail.attachments![0].filename, requestModuleFilename("postal")); assert.ok(mail.text.includes("280,00"));
+      const mail = buildStandardOfferEmail(data, product); assert.equal(mail.attachments, undefined); assert.ok(mail.text.includes("280,00"));
+      assert.ok(mail.text.includes("/richiesta-domiciliazione.html?service=postal")); assert.ok(mail.html.includes('<a href="') && mail.html.includes("/richiesta-domiciliazione.html?service=postal"));
       const first = await offerApi(makeRequest("/api/standard-offer", data)); assert.equal(first.status, 200); assert.equal((await first.json()).sent, true);
       const count = smtp.messages.length; assert.equal((await offerApi(makeRequest("/api/standard-offer", data))).status, 200); assert.equal(smtp.messages.length, count);
-      const mime = smtp.messages[0].split(/\r\n--/).find(section => section.includes("Content-Type: application/pdf"))!;
-      assert.ok(mime); const encoded = mime.slice(mime.indexOf("\r\n\r\n") + 4).trim(); const bytes = Buffer.from(encoded, "base64"); assert.equal(bytes.equals(original), true);
-      const [record] = await db.select().from(standardOfferRequests).where(eq(standardOfferRequests.id, requestId)); assert.equal(record.attachmentHash, createHash("sha256").update(original).digest("hex")); assert.equal(record.status, "sent");
+      assert.ok(!smtp.messages[0].includes("application/pdf"), "the offer must not carry a PDF attachment");
+      const [record] = await db.select().from(standardOfferRequests).where(eq(standardOfferRequests.id, requestId)); assert.equal(record.status, "sent");
       assert.equal((await offerApi(makeRequest("/api/standard-offer", { ...data, requestId: randomUUID(), consent: false }))).status, 400);
     });
     await t.test("rejected email never reports success and can be retried", async () => {
@@ -158,7 +149,6 @@ test("database offers, immutable attachments and postal checkout", async t => {
     });
   } finally {
     globalThis.fetch = originalFetch;
-    if (createdFixture) await unlink(attachmentPath);
     if (orderId) { await db.delete(otpVerifications).where(eq(otpVerifications.orderPublicId, orderId)); await db.delete(orders).where(eq(orders.publicId, orderId)); }
     if (offerIds.length) await db.delete(standardOfferRequests).where(inArray(standardOfferRequests.id, offerIds));
     const hashes = [...rateKeys].map(k => createHmac("sha256", process.env.AUTH_SECRET!).update(k).digest("hex")); await db.delete(authLimits).where(inArray(authLimits.key, hashes));

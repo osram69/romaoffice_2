@@ -78,11 +78,37 @@ test("the confirmation email lists the data and the SMS verification time", () =
 });
 
 test("the standard offer email points to the online request form", async () => {
-  const { buildStandardOfferEmail } = await import("@/lib/standard-offer");
+  const { buildStandardOfferEmail } = await import("@/lib/standard-offer-email");
   const product = { code: "legal_unit", vatBps: 2200, tiers: [], newActivationDiscountEnabled: false, additionalDiscountEnabled: false, offerValidUntil: null, termsRevision: "x", version: "x".repeat(64), addons: ["legal_office_hours", "legal_secretary", "legal_archive", "legal_forwarding", "legal_extra_opening", "extra_opening", "registered_mail", "mail_forwarding"].map(code => ({ code, titleIt: code, titleEn: code, priceCents: 1000, annualCents: 0, billing: "monthly", maxQuantity: 1, selectable: true })), smart3x24Active: false, smart6x24Active: false, onlineDiscountEnabled: false, onlineDiscountBps: 0, includedOpenings: 0, additionalDiscountBps: 0, newActivationDiscountBps: 0, paymentSettings: {} } as unknown as ProductOffer;
   const base = { requestId: "00000000-0000-4000-8000-000000000000", service: "legal_unit" as const, title: "Mr" as const, firstName: "Mario", lastName: "Rossi", email: "m@example.com", notes: "", consent: true as const };
-  const it = buildStandardOfferEmail({ ...base, lang: "it" }, product, Buffer.from("%PDF-"));
+  const it = buildStandardOfferEmail({ ...base, lang: "it" }, product);
   assert.ok(it.text.includes("/richiesta-domiciliazione.html?service=legal_unit"));
-  const en = buildStandardOfferEmail({ ...base, lang: "en" }, product, Buffer.from("%PDF-"));
+  assert.equal(it.attachments, undefined, "no PDF attached: the customer fills in the online form");
+  assert.ok(!/in allegato|restituire compilato/i.test(it.text));
+  assert.match(it.html, /<a href="https?:\/\/[^"]+\/richiesta-domiciliazione\.html\?service=legal_unit"/, "the link is clickable in the HTML body");
+  const en = buildStandardOfferEmail({ ...base, lang: "en" }, product);
   assert.ok(en.text.includes("/en/domiciliation-request.html?service=legal_unit"));
+  assert.equal(en.attachments, undefined);
+  assert.match(en.html, /<a href="https?:\/\/[^"]+\/en\/domiciliation-request\.html\?service=legal_unit"/);
+});
+
+test("the standard offer email lays out prices, the new-activation example and the online steps", async () => {
+  const { buildStandardOfferEmail } = await import("@/lib/standard-offer-email");
+  const addon = (code: string, priceCents: number) => ({ code, titleIt: code, titleEn: code, priceCents, annualCents: 0, billing: "monthly", maxQuantity: 5, selectable: true });
+  const tier = (months: number, listCents: number, offerCents: number | null, newActivation = false) => ({ months, listCents, offerCents, newActivation, additionalDomiciliation: true });
+  const product = { code: "legal_unit", vatBps: 2200, tiers: [tier(6, 48000, 38000, true), tier(12, 66000, 55000, true), tier(36, 142000, 115000)], newActivationDiscountEnabled: true, newActivationDiscountBps: 1000, additionalDiscountEnabled: true, additionalDiscountBps: 1000, offerValidUntil: "2999-12-31T22:59:59Z", termsRevision: "x", version: "x".repeat(64), addons: ["legal_office_hours", "legal_secretary", "legal_archive", "legal_extra_opening", "legal_forwarding"].map(c => addon(c, 1000)), smart3x24Active: true, smart6x24Active: false, includedOpenings: 5, onlineDiscountEnabled: false, onlineDiscountBps: 0, paymentSettings: { cardProcessor: "none", paypalEnabled: false, bankTransferEnabled: true } } as unknown as ProductOffer;
+  const base = { requestId: "00000000-0000-4000-8000-000000000000", service: "legal_unit" as const, title: "Ms" as const, firstName: "Anna", lastName: "Verdi", email: "a@example.com", notes: "Vorrei spostare la sede", consent: true as const };
+  const mail = buildStandardOfferEmail({ ...base, lang: "it" }, product);
+  assert.ok(mail.text.includes("Gentile Sig.ra Anna Verdi,") && mail.text.includes("Vorrei spostare la sede"));
+  assert.ok(mail.text.includes("1.420,00") && mail.text.includes("1.150,00"), "thousands separator on four-digit prices");
+  assert.ok(mail.text.includes("account per accedere all’Area Clienti") && mail.text.includes("in autonomia"), "the reply email will carry the Area Clienti account, where contract and ID document can be uploaded");
+  assert.ok(mail.html.includes("Area Clienti"));
+  assert.ok(mail.text.replace(/ /g, " ").includes("Esempio: contratto di 12 mesi, attivazione al costo di 495,00 € + IVA e rinnovi successivi al costo di 550,00 € + IVA"), "example: 550 - 10% = 495");
+  assert.ok(mail.text.includes("(6 e 12 mesi)") && mail.text.includes("Smart-Start 3+24") && !mail.text.includes("Smart-Start 6+24"));
+  assert.ok(/COME PROCEDERE/.test(mail.text) && mail.text.includes("non c’è nulla da stampare"));
+  assert.ok(!/ROMA OFFICESHARING\nCube Engineering/.test(mail.text), "the company signature is added by the mailer, not written here too");
+  assert.ok(mail.html.includes("line-through") && mail.html.includes("Compila il modulo online"));
+  assert.equal((mail.html.match(/https?:\/\/[^"<\s]+richiesta-domiciliazione\.html\?service=legal_unit/g) ?? []).length >= 3, true, "link at the top, in the button and in the fallback line");
+  const expired = buildStandardOfferEmail({ ...base, lang: "it" }, { ...product, offerValidUntil: "2000-01-01T00:00:00Z" } as ProductOffer);
+  assert.ok(!expired.text.includes("Esempio:") && !expired.text.includes("(*)") && !expired.html.includes("line-through"), "no offer column once the offers have expired");
 });
