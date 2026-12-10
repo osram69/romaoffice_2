@@ -13,7 +13,7 @@ type Msg = { role: "user" | "assistant"; content: string };
 
 const COPY = {
   it: {
-    open: "Apri la chat con l’assistente virtuale", close: "Chiudi la chat", title: "Assistente virtuale", subtitle: "Risponde con le informazioni del sito",
+    open: "Apri la chat con l’assistente virtuale", close: "Chiudi la chat", title: "Assistente virtuale", subtitle: "Roma Office Sharing",
     welcome: "Ciao! Sono l’assistente virtuale di Roma Office Sharing, un’intelligenza artificiale. Posso aiutarti su domiciliazione sede legale e postale, uffici, sale e tariffe. Per attivazioni, pagamenti o questioni personali ti metto in contatto con una persona.",
     suggestions: ["Quanto costa la sede legale?", "Come si attiva la domiciliazione?", "Dove siete?"],
     placeholder: "Scrivi la tua domanda…", send: "Invia", you: "Tu", assistant: "Assistente", thinking: "L’assistente sta scrivendo…",
@@ -28,7 +28,7 @@ const COPY = {
     },
   },
   en: {
-    open: "Open the chat with the virtual assistant", close: "Close the chat", title: "Virtual assistant", subtitle: "Answers from the information on this site",
+    open: "Open the chat with the virtual assistant", close: "Close the chat", title: "Virtual assistant", subtitle: "Roma Office Sharing",
     welcome: "Hello! I’m the virtual assistant of Roma Office Sharing, an AI. I can help with registered office and mailing addresses, offices, rooms and pricing. For activations, payments or personal matters I’ll put you in touch with a person.",
     suggestions: ["How much is a registered office address?", "How do I activate the service?", "Where are you located?"],
     placeholder: "Type your question…", send: "Send", you: "You", assistant: "Assistant", thinking: "The assistant is typing…",
@@ -146,7 +146,8 @@ export function Concierge({ lang }: { lang: Lang }) {
     </button>
     {open && <div id="concierge-panel" ref={panelRef} className="concierge-panel" role="dialog" aria-label={t.title} tabIndex={-1}>
       <header className="concierge-head">
-        <div><strong>{t.title}</strong><span>{t.subtitle}</span></div>
+        <span className="concierge-avatar" aria-hidden="true"><MessageCircle /></span>
+        <div className="concierge-title"><strong>{t.title}</strong><span>{t.subtitle}</span></div>
         <button type="button" className="concierge-close" onClick={close} aria-label={t.close}><X aria-hidden="true" /></button>
       </header>
       <div className="concierge-log" ref={logRef} role="log" aria-live="polite" aria-relevant="additions">
