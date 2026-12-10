@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, BadgeCheck, Building2, Check, Clock3, Mail, MapPin, MonitorSmartphone, Phone, Plane, Quote, TrainFront, TramFront } from "lucide-react";
+import { ArrowRight, BadgeCheck, Building2, Check, Clock3, Mail, MapPin, MessageCircle, MonitorSmartphone, Phone, Plane, Quote, TrainFront, TramFront } from "lucide-react";
 import { ContactForm } from "./Interactive";
 import { ActivationFlow } from "./ActivationFlow";
 import { ManualRequestForm } from "./ManualRequestForm";
@@ -18,7 +18,7 @@ import { getPaymentSettings } from "@/lib/payment-settings";
 import { getActivePromo } from "@/lib/discount-code-db";
 import { PromoBanner } from "./PromoBanner";
 import { PricingOffer } from "./PricingOffers";
-import { alternateFor, contact, hrefFor, pages, services, ui, type Lang } from "@/lib/site";
+import { alternateFor, contact, hrefFor, pages, services, ui, whatsAppHref, type Lang } from "@/lib/site";
 
 const icons = { desk: Building2, building: BadgeCheck, mail: Mail, monitor: MonitorSmartphone };
 export async function PageView({ pageKey, lang, initialService = "legal_unit" }: { pageKey: string; lang: Lang; initialService?: ServiceCode }) {
@@ -60,7 +60,7 @@ async function PageBody({kind,lang,pageKey,initialService}:{kind:string;lang:Lan
    <section className="section shell address-overview"><div className="section-heading"><div><span className="eyebrow">{it?"DUE ESIGENZE, DUE SOLUZIONI":"TWO NEEDS, TWO SOLUTIONS"}</span><h2>{it?"Sede legale o recapito postale?":"Registered office or mailing address?"}</h2></div><p>{it?"Scegli il servizio in base all’uso dell’indirizzo. Il recapito postale non equivale alla sede legale di una società.":"Choose the service based on how you need to use the address. A mailing address is not the same as a company’s registered office."}</p></div>
    <div className="address-comparison">{services[lang].slice(1,3).map((service,index)=><article key={service.href}><span className="eyebrow">0{index+1} — {index===0?(it?"SEDE UFFICIALE DELLA SOCIETÀ":"YOUR COMPANY’S OFFICIAL ADDRESS"):(it?"SOLO RECAPITO, SENZA TRASFERIRE LA SEDE":"MAILING ONLY, NO RELOCATION NEEDED")}</span><h3>{service.title}</h3><p>{service.text}</p><p className="comparison-note">{index===0?(it?"Per indicare l’indirizzo negli atti della società, dopo verifica e conferma di attivazione.":"For use in your company’s official records, following checks and activation confirmation."):(it?"Per ricevere corrispondenza professionale senza trasferire la sede della tua attività.":"For receiving business correspondence without relocating your registered office.")}</p><Link className="button secondary" href={service.href}>{it?"Scopri cosa include":"See what’s included"}<ArrowRight/></Link></article>)}</div></section><GuideLinks lang={lang}/><Cta lang={lang}/></>;
 
- if(kind==="contact") return <section className="section shell contact-layout"><div><span className="eyebrow">{it?"SCRIVICI":"WRITE TO US"}</span><h2>{it?"Come possiamo aiutarti?":"How can we help?"}</h2><ContactForm lang={lang}/></div><aside className="contact-aside"><div className="contact-detail"><MapPin/><div><b>{it?"Indirizzo":"Address"}</b><p>{contact.address}</p><Link className="arrow-link" href={it?"/dove-siamo.html":"/en/where-we-are.html"}>{it?"Come arrivare":"How to get here"}<ArrowRight/></Link></div></div><div className="contact-detail"><Phone/><div><b>{it?"Telefono":"Phone"}</b><p><a href={`tel:${contact.phoneHref}`}>{contact.phone}</a><br/>Fax {contact.fax}</p></div></div><div className="contact-detail"><Mail/><div><b>Email</b><p><a href={`mailto:${contact.email}`}>{contact.email}</a></p></div></div><div className="contact-detail"><Clock3/><div><b>{ui[lang].hours}</b><p>{ui[lang].weekdays}<br/>{ui[lang].saturday}</p></div></div><Map lang={lang}/></aside></section>;
+ if(kind==="contact") return <section className="section shell contact-layout"><div><span className="eyebrow">{it?"SCRIVICI":"WRITE TO US"}</span><h2>{it?"Come possiamo aiutarti?":"How can we help?"}</h2><ContactForm lang={lang}/></div><aside className="contact-aside"><div className="contact-detail"><MapPin/><div><b>{it?"Indirizzo":"Address"}</b><p>{contact.address}</p><Link className="arrow-link" href={it?"/dove-siamo.html":"/en/where-we-are.html"}>{it?"Come arrivare":"How to get here"}<ArrowRight/></Link></div></div><div className="contact-detail"><Phone/><div><b>{it?"Telefono":"Phone"}</b><p><a href={`tel:${contact.phoneHref}`}>{contact.phone}</a><br/>Fax {contact.fax}</p></div></div><div className="contact-detail"><MessageCircle/><div><b>WhatsApp</b><p><a href={whatsAppHref(lang)} target="_blank" rel="noopener noreferrer">{it?"Scrivici su WhatsApp":"Message us on WhatsApp"}</a></p></div></div><div className="contact-detail"><Mail/><div><b>Email</b><p><a href={`mailto:${contact.email}`}>{contact.email}</a></p></div></div><div className="contact-detail"><Clock3/><div><b>{ui[lang].hours}</b><p>{ui[lang].weekdays}<br/>{ui[lang].saturday}</p></div></div><Map lang={lang}/></aside></section>;
   if(kind==="pricing") return <>
   <PromoBanner lang={lang}/>
   <section className="section shell">

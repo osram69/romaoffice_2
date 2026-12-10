@@ -28,11 +28,16 @@ test("opens, shows the AI welcome, the human contact and the privacy link, close
   await expect(panel(page)).toHaveCount(0);
 });
 
-test("the launcher does not overlap the WhatsApp button", async ({ page }) => {
+test("the chat is the only floating button, at the bottom right, and WhatsApp lives in the Contact page", async ({ page }) => {
   await page.goto("/");
-  const a = await launcher(page).boundingBox(); const b = await page.locator(".whatsapp-fab").boundingBox();
-  expect(a && b).toBeTruthy();
-  expect(a!.y + a!.height).toBeLessThanOrEqual(b!.y);
+  await expect(page.locator(".whatsapp-fab")).toHaveCount(0);
+  const box = await launcher(page).boundingBox(); const view = page.viewportSize()!;
+  expect(box!.x + box!.width).toBeGreaterThan(view.width - 40);
+  expect(box!.y + box!.height).toBeGreaterThan(view.height - 40);
+  await page.goto("/contatti.html");
+  await expect(page.locator(".contact-aside").getByRole("link", { name: "Scrivici su WhatsApp" })).toHaveAttribute("href", /^https:\/\/wa\.me\/39/);
+  await page.goto("/en/contact.html");
+  await expect(page.locator(".contact-aside").getByRole("link", { name: "Message us on WhatsApp" })).toHaveAttribute("href", /^https:\/\/wa\.me\/39/);
 });
 
 test("sends a question, sends the right payload, shows the reply with a safe link and no raw HTML", async ({ page }) => {

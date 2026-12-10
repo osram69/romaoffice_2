@@ -112,7 +112,7 @@ Generate `AUTH_SECRET` with `openssl rand -hex 32` — it must be at least 32 ch
 
 ### Site chat assistant (concierge)
 
-A floating chat (`src/components/Concierge.tsx`, mounted in `src/app/layout.tsx` above the WhatsApp button) answers visitors' questions about the services through `POST /api/chat`, using the Anthropic API (`@anthropic-ai/sdk`).
+A floating chat (`src/components/Concierge.tsx`, mounted in `src/app/layout.tsx`; it is the only floating button, WhatsApp is on the Contact page and inside the chat) answers visitors' questions about the services through `POST /api/chat`, using the Anthropic API (`@anthropic-ai/sdk`).
 
 - **Variables**: `ANTHROPIC_API_KEY` (server only; without it `/api/chat` answers 503 and the widget shows the phone/WhatsApp contact, the site keeps working) and optional `CHAT_MODEL` (default `claude-haiku-5-5`). Set a monthly spending limit in the Anthropic console.
 - **What it knows**: only `src/lib/concierge-knowledge.ts`, built from the same sources as the public pages (`site.ts`, `guides-it.ts`, `address-detail-copy.ts`, `ServiceExtras.tsx`, `RoomsRates.tsx`). **Prices are never written there**: they are read from the catalogue (`getCatalog()`, cached 5 minutes), so they follow "Tariffe e Offerte". If the catalogue cannot be read the assistant quotes no figures. The Q&A copied from `AddressServices.tsx` and `PricingOffers.tsx` (`PAGE_FAQ`) has to be kept in step by hand.

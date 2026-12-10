@@ -15,6 +15,14 @@ export const contact = {
   pec: "cubeng@pec.it",
 };
 
+// WhatsApp click-to-chat deep link: no API or app id needed, just the number (digits only, country code first, no "+")
+// and an optional prefilled message. Reuses the office's phone number. Shown on the Contact page and inside the chat.
+export function whatsAppHref(lang: Lang): string {
+  const number = contact.phoneHref.replace(/\D/g, "");
+  const text = lang === "it" ? "Ciao! Vorrei informazioni su Roma Office Sharing." : "Hi! I'd like some information about Roma Office Sharing.";
+  return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
+}
+
 export const routeMap: Record<string, string> = {
   "index.html": "en/index.html",
   "uffici-arredati.html": "en/offices-furnished.html",

@@ -5,8 +5,7 @@ import { LoaderCircle, MessageCircle, Send, X } from "lucide-react";
 import { track } from "@/lib/analytics";
 import { parseChatText, type Inline } from "@/lib/concierge-format";
 import { getRecaptchaToken } from "@/lib/recaptcha-browser";
-import { contact, type Lang } from "@/lib/site";
-import { whatsAppHref } from "./WhatsAppButton";
+import { contact, whatsAppHref, type Lang } from "@/lib/site";
 
 // AI concierge: floating chat that answers from the site's own knowledge (POST /api/chat). The model's text is shown
 // as React nodes (see concierge-format.ts), never as HTML, and only links to the site's own pages are clickable.
