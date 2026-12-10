@@ -2,7 +2,7 @@ import { contact, routeMap } from "./site";
 
 // Where the chat assistant is allowed to send visitors. Shared by the server (prompt) and the widget (renders only
 // links that pass isAllowedHref, whatever the model wrote). Pure module: no server-only imports.
-const NOT_LINKABLE = new Set(["404.html", "en/404.html", "index.html", "en/index.html", "richiesta-domiciliazione.html", "en/domiciliation-request.html"]);
+const NOT_LINKABLE = new Set(["404.html", "en/404.html", "index.html", "en/index.html"]);
 
 export const ALLOWED_PATHS: ReadonlySet<string> = new Set([
   "/", "/en",

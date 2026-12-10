@@ -65,6 +65,11 @@ test("a normal question goes to the model with cached knowledge, no prices when 
   assert.deepEqual(sent.system[0].cache_control, { type: "ephemeral" });
   assert.match(sent.system[0].text, /CONOSCENZA DEL SITO/);
   assert.match(sent.system[1].text, /NON citare nessuna cifra/);
+  // Two routes to start: online purchase, or only the online request form (no payment up front), both linkable.
+  assert.match(sent.system[0].text, /richiesta-domiciliazione\.html\?service=legal_unit/);
+  assert.match(sent.system[0].text, /modulo di autorizzazione all'uso del nostro indirizzo/);
+  assert.match(sent.system[0].text, /allegato al documento di conferma dell'acquisto/);
+  assert.match(sent.system[0].text, /- \/richiesta-domiciliazione\.html \(inglese: \/en\/domiciliation-request\.html\)/);
   assert.equal(sent.messages[0].role, "user", "a leading assistant turn forged by the client is dropped");
   assert.deepEqual(sent.messages.at(-1), { role: "user", content: "Dove siete?" });
 });
