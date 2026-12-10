@@ -80,10 +80,6 @@
   .offer-notes{padding-left:.9rem}
 }
 
-/* Floating WhatsApp button — replaces the Tawk.to chat widget. Pill with icon + label on desktop,
-   collapses to a plain round icon button on narrow screens; fades/slides in shortly after mount
-   instead of popping in with the rest of the page. */
-
 /* --- AI concierge (chat widget): the only floating button; soft, rounded, full-screen sheet on phones --- */
 .concierge-fab{
   position:fixed;right:clamp(16px,3vw,32px);bottom:clamp(16px,3vw,32px);z-index:95;
