@@ -81,7 +81,7 @@ export function buildSospensioneEmailHtml(client: Pick<DomClient, "ragioneSocial
   const greeting = personalGreeting(client) || "Buongiorno,";
   const channel = cleanText(client.emailPec) ? "via PEC" : "via email";
   const day = noticeDate && isPlausibleNoticeDate(noticeDate, romeDay(now)) ? noticeDate : noticeSentDay(client);
-  const sent = `inviato ${channel}${day ? ` in data <strong>${shortDate(day)}</strong>` : ""}`;
+  const sent = `inviato ${channel}${day ? ` in data ${shortDate(day)}` : ""}`;
   const expired = client.scadenzaDom ? `, scaduto in data <strong>${shortDate(client.scadenzaDom)}</strong>` : "";
   return `<p>${escapeHtml(greeting)}</p>
 <p>con la presente La informiamo che, non avendo ricevuto né risposta all’avviso di scadenza ${sent}, né il pagamento del rinnovo del servizio di domiciliazione sede legale per la società <strong>${escapeHtml(oneLine(client.ragioneSociale))}</strong>${expired}, il servizio di ritiro corrispondenza e domiciliazione è sospeso a partire da oggi e fino a pagamento avvenuto.</p>
