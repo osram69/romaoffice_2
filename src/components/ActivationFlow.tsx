@@ -8,13 +8,15 @@ import { isValidTaxCode } from "@/lib/codice-fiscale";
 import { codeFitsMonths, type AppliedDiscount, type Promo } from "@/lib/discount-code";
 import { track, trackOnce } from "@/lib/analytics";
 import { OfferTermsConsent } from "./OfferTerms";
+import { AddressTypeField } from "./AddressTypeField";
+import { DEFAULT_ADDRESS_TYPE, OFFICE_HOURS_ADDON, type AddressType } from "@/lib/address-type";
 import { ManualRequestModal } from "./ManualRequestModal";
 import { LegalLinkModal } from "./LegalLinkModal";
 import { PrivacyNoticeContent } from "./LegalContent";
 type FormState = {
   companyExists: boolean; companyName: string; companyVat: string; companyTaxCode: string; companyAddress: string; companyCap: string; companyCity: string; companyCountry: string; companyRegister: string; companyPec: string; companySdi: string;
   representativeFirstName: string; representativeLastName: string; representativeRole: string; representativeTaxCode: string; email: string; phone: string;
-  months: number; startDate: string; newActivation: boolean; additionalDomiciliation: boolean; parentCompanyName: string; parentContactSame: boolean; parentContactFirstName: string; parentContactLastName: string; consent: boolean; website: string; termsAccepted: boolean; addons: SelectedAddon[];
+  months: number; startDate: string; newActivation: boolean; additionalDomiciliation: boolean; parentCompanyName: string; parentContactSame: boolean; parentContactFirstName: string; parentContactLastName: string; consent: boolean; website: string; termsAccepted: boolean; addons: SelectedAddon[]; addressType: AddressType;
 };
 
 type BankDetails = { holder: string; iban: string; bic: string; bank: string; causale: string; amount: string };
@@ -25,6 +27,7 @@ export function ActivationFlow({ lang, catalog: initialCatalog, initialService, 
   const [catalog, setCatalog] = useState(initialCatalog);
   const service = initialService; const product = catalog[service]; const postal = service === "postal";
   const copy = copyFor(service, lang);
+  const officeHours = product.addons.find(a => a.code === OFFICE_HOURS_ADDON); const hourPrice = officeHours ? formatEur(officeHours.priceCents, lang) : "";
   const [cooldown, setCooldown] = useState(0);
   useEffect(() => { if (!cooldown) return; const timer = setTimeout(() => setCooldown(c => c - 1), 1000); return () => clearTimeout(timer); }, [cooldown]);
   const [step, setStep] = useState(1);
@@ -47,7 +50,7 @@ export function ActivationFlow({ lang, catalog: initialCatalog, initialService, 
   const [form, setForm] = useState<FormState>({
     companyExists: postal, companyName: "", companyVat: "", companyTaxCode: "", companyAddress: "", companyCap: "", companyCity: "", companyCountry: it ? "Italia" : "Italy", companyRegister: "", companyPec: "", companySdi: "",
     representativeFirstName: "", representativeLastName: "", representativeRole: it ? "Legale rappresentante" : "Legal representative", representativeTaxCode: "", email: "", phone: "",
-    months: postal ? 6 : 12, startDate: "", newActivation: !postal, additionalDomiciliation: false, parentCompanyName: "", parentContactSame: true, parentContactFirstName: "", parentContactLastName: "", consent: false, website: "", termsAccepted: false, addons: [],
+    months: postal ? 6 : 12, startDate: "", newActivation: !postal, additionalDomiciliation: false, parentCompanyName: "", parentContactSame: true, parentContactFirstName: "", parentContactLastName: "", consent: false, website: "", termsAccepted: false, addons: [], addressType: DEFAULT_ADDRESS_TYPE,
   });
 
   const t = {
@@ -92,7 +95,7 @@ export function ActivationFlow({ lang, catalog: initialCatalog, initialService, 
     invalidPec: it ? "Indirizzo PEC non valido." : "Invalid PEC address.", invalidSdi: it ? "Il codice SDI è di 7 caratteri (lettere e numeri)." : "The SDI code has 7 characters (letters and digits).",
   };
 
-  const priced = useMemo(() => quote(product, { months: form.months, newActivation: form.newActivation, additionalDomiciliation: form.additionalDomiciliation, onlineActivation: true, discountCode: discount, addons: form.addons }), [product, form.months, form.newActivation, form.additionalDomiciliation, form.addons, discount]);
+  const priced = useMemo(() => quote(product, { months: form.months, newActivation: form.newActivation, additionalDomiciliation: form.additionalDomiciliation, onlineActivation: true, discountCode: discount, addons: form.addons, addressType: form.addressType }), [product, form.months, form.newActivation, form.additionalDomiciliation, form.addons, form.addressType, discount]);
 
   async function applyCode(raw: string) {
     const typed = raw.trim(); if (!typed) return;
@@ -298,7 +301,8 @@ export function ActivationFlow({ lang, catalog: initialCatalog, initialService, 
         {step === 1 && <form noValidate onSubmit={e => { e.preventDefault(); sendCode(); }}>
           <fieldset><legend>{t.companyTitle}</legend>
             <p className="form-note">{t.companyHint}</p>
-            {!postal && <label className="check-label"><input type="checkbox" checked={form.companyExists} onChange={e => setForm({ ...form, companyExists: e.target.checked })} /> <span>{t.companyExists}</span></label>}
+            {!postal && <label className="check-label"><input type="checkbox" checked={form.companyExists} onChange={e => setForm({ ...form, companyExists: e.target.checked, ...(e.target.checked ? {} : { addressType: DEFAULT_ADDRESS_TYPE, termsAccepted: false }) })} /> <span>{t.companyExists}</span></label>}
+            {!postal && form.companyExists && <AddressTypeField lang={lang} value={form.addressType} hourPrice={hourPrice} onChange={addressType => setForm(f => ({ ...f, addressType, termsAccepted: false }))} />}
             <label>{t.companyName}*<input id="field-companyName" value={form.companyName} onChange={e => setForm({ ...form, companyName: e.target.value })} onBlur={e => setFieldError("companyName", validateCompanyNameField(e.target.value))} required {...aria("companyName")} />{err("companyName")}</label>
             {(postal || form.companyExists) && <>
               <div className="form-grid">
@@ -365,7 +369,7 @@ export function ActivationFlow({ lang, catalog: initialCatalog, initialService, 
             const unit = addon.billing === "per_hour" ? (it ? "/ora" : "/hour") : `/${it ? "mese" : "month"}`;
             return <div className="postal-addon" key={addon.code}><label className="check-label"><input type="checkbox" checked={!!selected} onChange={e => setForm(f => ({ ...f, addons: e.target.checked ? [...f.addons, { code: addon.code, quantity: 1 }] : f.addons.filter(a => a.code !== addon.code) }))} /><span><b>{it ? addon.titleIt : addon.titleEn}</b><small>{formatEur(addon.priceCents, lang)}{unit}{addon.code.endsWith("archive") ? (it ? " per faldone" : " per binder") : ""}{addon.annualCents > 0 ? ` + ${formatEur(addon.annualCents, lang)}/${it ? "anno numero VoIP" : "year for the VoIP number"}` : ""} {it ? "+ IVA" : "+ VAT"}</small></span></label>{selected && addon.maxQuantity > 1 && <label>{it ? (addon.billing === "per_hour" ? "Numero di ore" : "Numero di faldoni") : (addon.billing === "per_hour" ? "Number of hours" : "Number of binders")}<select value={selected.quantity} onChange={e => setForm(f => ({ ...f, addons: f.addons.map(a => a.code === addon.code ? { ...a, quantity: Number(e.target.value) } : a) }))}>{Array.from({length: addon.maxQuantity}, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}</select></label>}</div>;
           })}<p className="form-note">{it ? "Il canone annuo del numero VoIP è dovuto anche per il contratto semestrale. Aperture extra, invii e spedizioni sono esclusi dal pagamento iniziale e applicati a consumo." : "The annual VoIP number fee is also due on a six-month contract. Extra openings, outgoing items and shipping are excluded from the initial payment and charged on use."}</p></fieldset>}
-          <OfferTermsConsent product={product} lang={lang} accepted={form.termsAccepted} onAccept={() => setForm(f => ({ ...f, termsAccepted: true }))}/>{err("terms")}<p className="form-note">{it ? "La procedura online sostituisce la restituzione del modulo via email: i dati e l’accettazione vengono inviati al centro. Attivazione soggetta a verifica e contratto." : "The online process replaces returning the form by email: your details and acceptance are sent to the centre. Activation is subject to review and agreement."}</p>
+          <OfferTermsConsent product={product} lang={lang} addressType={form.addressType} accepted={form.termsAccepted} onAccept={() => setForm(f => ({ ...f, termsAccepted: true }))}/>{err("terms")}<p className="form-note">{it ? "La procedura online sostituisce la restituzione del modulo via email: i dati e l’accettazione vengono inviati al centro. Attivazione soggetta a verifica e contratto." : "The online process replaces returning the form by email: your details and acceptance are sent to the centre. Activation is subject to review and agreement."}</p>
 <div className="honeypot" aria-hidden="true"><label>Website<input value={form.website} onChange={e => setForm({ ...form, website: e.target.value })} tabIndex={-1} autoComplete="off" /></label></div>
           <button className="button primary" disabled={busy}>{busy && <LoaderCircle className="spin" />}{t.sendCode}</button>
           <p className="form-note">{it ? "* campi obbligatori" : "* required fields"}</p>

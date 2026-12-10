@@ -4,6 +4,7 @@ import { guidesIt } from "./guides-it";
 import { detailCopy } from "./address-detail-copy";
 import { copyFor, formatEur, offerActive, type Catalog, type ServiceCode } from "./pricing";
 import { offerTerms } from "./offer-terms";
+import { LOCAL_UNIT_HOURS, OFFICE_HOURS_ADDON, addressTypeNotices } from "./address-type";
 import { getCatalog } from "./catalog";
 import { getSiteFlags } from "./site-flags";
 import { extras } from "@/components/ServiceExtras";
@@ -23,6 +24,7 @@ FONTI
 
 LIMITI
 - Non dai consulenza legale, fiscale, societaria o del lavoro. Puoi spiegare che cosa offre il servizio e che cosa dicono le pagine del sito, poi invita a sentire il proprio commercialista, notaio o consulente.
+- Sulle tre tipologie di sede (sede legale, unità locale, sede secondaria) spiega solo come funziona il servizio e che cosa dice il sito: non promettere mai che la Camera di Commercio, l'INPS o altri enti accettino il nostro indirizzo in una certa tipologia e non dire che si possono registrare dipendenti o collaboratori presso la nostra sede; rimanda al commercialista o alla Camera di Commercio.
 - Non attivi servizi, non confermi ordini, pagamenti o contratti, non verifichi pratiche e non tratti reclami o dati personali. Per questo indirizza alla pagina di attivazione, al modulo Contatti o a telefono/WhatsApp.
 - Non chiedere dati personali, codici fiscali, documenti, IBAN o dati di pagamento. Se l'utente li scrive, invitalo a non condividerli in chat.
 - Resta sul tema dell'attività. Per richieste non pertinenti rispondi con garbo che puoi aiutare solo su Roma Office Sharing.
@@ -113,6 +115,12 @@ Ci sono due strade, e la seconda NON richiede di acquistare online.
 2) Solo richiesta online, senza acquistare subito — modulo di richiesta online: /richiesta-domiciliazione.html?service=legal_unit per sede legale / unità locale, /richiesta-domiciliazione.html?service=postal per la domiciliazione postale (in inglese /en/domiciliation-request.html con gli stessi parametri). Si indicano i dati della società o associazione (o solo il nome, se da costituire) e dell'amministratore designato, telefono incluso; senza telefono non si può dare seguito alla richiesta. La conferma del cellulare con il codice SMS vale come firma: non c'è nulla da stampare né da restituire.
 Dopo la richiesta (strada 2), per sede legale / unità locale lo staff invia il modulo di autorizzazione all'uso del nostro indirizzo e il contratto, con i moduli da compilare (tenuta libri contabili da timbrare a cura del commercialista, adeguata verifica) e l'account per l'Area Clienti, dove si possono caricare in autonomia il contratto firmato e il documento dell'amministratore (in alternativa via email o a mano). Il contratto si firma su ogni pagina e nel campo "Firma Domiciliataria"; per le società da costituire si firma dopo la costituzione. Il contratto è attivo dalla data di inizio indicata; il pagamento è con bonifico entro 10 giorni da quella data (società da costituire: entro 15 giorni dall'autorizzazione all'uso dell'indirizzo). Per la domiciliazione postale, ricevuta la richiesta vengono inviati il contratto e i dati per il pagamento; il contratto firmato si restituisce via email o a mano e il servizio parte dalla data di inizio.
 Società ancora da costituire (per esempio prima di andare dal notaio): si compila comunque il modulo di richiesta con il solo nome della società; l'indirizzo si indica al notaio e negli atti solo dopo aver ricevuto il modulo di autorizzazione all'uso dell'indirizzo (con l'acquisto online è allegato al documento di conferma dell'acquisto, con la sola richiesta lo inviamo noi). Non dare consigli societari o notarili: spiega solo la procedura del centro e rimanda al notaio o al commercialista per il resto.
+### Tipologie di sede (menu nel modulo di richiesta e nell'acquisto online)
+Se la società è già costituita, il cliente sceglie la tipologia dell'indirizzo: **Sede legale** (predefinita), **Unità locale** o **Sede secondaria**. Per la domiciliazione postale il menu non c'è. Differenze, in termini semplici:
+- Sede legale: l'indirizzo ufficiale della società, unico, quello iscritto al Registro imprese e usato per il fisco.
+- Unità locale: un luogo diverso dalla sede legale dove l'impresa svolge un'attività, anche solo amministrativa; si comunica alla Camera di Commercio (denuncia al REA tramite ComUnica, di norma entro 30 giorni dall'apertura), a cura del cliente o del suo commercialista.
+- Sede secondaria: una sede con un rappresentante stabile dell'impresa, che va iscritta al Registro imprese (di norma entro 30 giorni), a cura del cliente.
+Per l'unità locale si aggiungono in automatico al totale 5 ore di utilizzo ufficio, a giustificazione dell'uso dell'indirizzo; il centro uffici non è responsabile dell'eventuale indisponibilità delle sale e l'importo non è rimborsabile a fine contratto se le ore non sono state usate. Per tutte le tipologie: la nostra sede non può essere indicata all'INPS come luogo di lavoro stabile di dipendenti o collaboratori. Durata e tariffe sono le stesse per le tre tipologie (cifre solo in DATI AGGIORNATI). Non promettere che Camera di Commercio, INPS o altri enti accettino l'indirizzo in una certa tipologia: rimanda al commercialista o alla Camera di Commercio. Il contratto per unità locale e sede secondaria è in corso di definizione: per i dettagli rimanda a una persona.
 Documenti richiesti in seguito per sede legale / unità locale: copia del documento d'identità del legale rappresentante (ed eventualmente della persona abilitata al ritiro della posta, se diversa) e visura della società.
 In alternativa si può chiedere assistenza a una persona: telefono, WhatsApp, email o pagina Contatti.
 L'Area Clienti (/area-clienti.html) permette ai clienti di accedere con email, password e codice SMS per scaricare i propri contratti in modo sicuro.`;
@@ -149,6 +157,13 @@ function tiersText(catalog: Catalog, code: ServiceCode, now: Date): string {
   return [`### ${copyFor(code, "it").name}`, ...lines, ...terms.paragraphs, terms.heading, bullet(terms.included), terms.extrasHeading, bullet(terms.extras), `${terms.paymentHeading}: ${terms.payment.join(" ")}`, terms.deposit].join("\n");
 }
 
+/** Live line about the address types: the price of the 5 office hours comes from the catalogue ("" if it has none). */
+export function addressTypesLiveText(catalog: Catalog): string {
+  const hours = catalog.legal_unit?.addons.find(a => a.code === OFFICE_HOURS_ADDON);
+  if (!hours) return "";
+  return ["### Tipologie di sede — sede legale / unità locale / sede secondaria", `Unità locale: costo totale delle ${LOCAL_UNIT_HOURS} ore, ${eur(hours.priceCents * LOCAL_UNIT_HOURS)} + IVA una tantum (non scontato).`, ...addressTypeNotices("local_unit", "it", eur(hours.priceCents))].join("\n");
+}
+
 const UNAVAILABLE = "DATI AGGIORNATI\nI prezzi non sono disponibili in questo momento: NON citare nessuna cifra (nemmeno di sale o servizi) e rimanda alla pagina Tariffe (/tariffe.html, in inglese /en/pricing.html) o a una persona.";
 let liveCache: { text: string; until: number } | null = null;
 export const LIVE_CACHE_MS = 5 * 60_000;
@@ -164,8 +179,9 @@ export async function getLiveFacts(now: Date = new Date()): Promise<string> {
       "DATI AGGIORNATI (prezzi e condizioni in vigore, IVA esclusa; sono le uniche cifre che puoi citare)",
       tiersText(catalog, "legal_unit", now),
       tiersText(catalog, "postal", now),
+      addressTypesLiveText(catalog),
       `### Sale corsi e riunioni — /sale-corsi.html\nTariffe: ${eur(ROOMS.hourlyUpTo5 * 100)}/ora fino a 5 persone, ${eur(ROOMS.hourlyUpTo12 * 100)}/ora da 5 a 10–12 persone, mezza giornata ${eur(ROOMS.halfDay * 100)}, giornata intera ${eur(ROOMS.fullDay * 100)} (+ IVA).\n${rooms.paragraphs.join("\n")}\n${faqText(rooms.faq)}`,
-    ].join("\n\n");
+    ].filter(Boolean).join("\n\n");
     liveCache = { text, until: now.getTime() + LIVE_CACHE_MS };
     return text;
   } catch {

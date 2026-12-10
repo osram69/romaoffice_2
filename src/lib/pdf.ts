@@ -4,6 +4,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf
 import { bankTransfer, formatEur, copyFor, shortServiceLabel, validity, type Lang, type ProductOffer, type Quote } from "./pricing";
 import { formatCompanyAddress, type RequestData } from "./request";
 import { termsText } from "./offer-terms";
+import { OFFICE_HOURS_ADDON, addressTypeLabel, normalizeAddressType } from "./address-type";
 import { appendAuthorizationPage } from "./authorization-page";
 
 /** Human-readable PDF attachment/download filename — word order differs by language, not just the noun. */
@@ -94,10 +95,11 @@ class Writer {
 /** Builds the domiciliation request module (modulo di richiesta) as a PDF. */
 export async function buildRequestPdf(opts: { data: RequestData; lang: Lang; shortRef: string; paymentMethod: string; product: ProductOffer; priced: Quote; createdAt: Date }): Promise<Uint8Array> {
   const { data, lang, shortRef } = opts;
+  const addressType = normalizeAddressType(data.addressType); // orders saved before address types existed have none
   const it = lang === "it";
   const product = opts.product; const postal = product.code === "postal"; const copy = copyFor(product.code, lang);
   const priced = opts.priced;
-  const bank = bankTransfer(lang, product.code, data.companyName, shortRef);
+  const bank = bankTransfer(lang, product.code, data.companyName, shortRef, addressType);
   const pdf = await PDFDocument.create();
   const writer = new Writer(pdf, await pdf.embedFont(StandardFonts.Helvetica), await pdf.embedFont(StandardFonts.HelveticaBold));
   pdf.setTitle(it ? "Modulo di richiesta domiciliazione" : "Registered office address application");
@@ -117,7 +119,7 @@ export async function buildRequestPdf(opts: { data: RequestData; lang: Lang; sho
   writer.y = ruleY - 22;
   writer.page.drawText(it ? "MODULO RICHIESTA" : "APPLICATION FORM", { x: MARGIN, y: writer.y, size: 15, font: writer.bold, color: INK });
   writer.y -= 18;
-  writer.page.drawText(shortServiceLabel(product.code, lang).toUpperCase(), { x: MARGIN, y: writer.y, size: 10.5, font: writer.bold, color: ACCENT });
+  writer.page.drawText(shortServiceLabel(product.code, lang, addressType).toUpperCase(), { x: MARGIN, y: writer.y, size: 10.5, font: writer.bold, color: ACCENT });
   writer.y -= 22;
   writer.row(it ? `Riferimento pratica: ${shortRef}` : `Reference: ${shortRef}`, new Date().toLocaleString(it ? "it-IT" : "en-GB", { timeZone: "Europe/Rome" }));
 
@@ -141,6 +143,7 @@ export async function buildRequestPdf(opts: { data: RequestData; lang: Lang; sho
 
   writer.section(it ? "3. Contratto di domiciliazione" : "3. Registered office address agreement");
   writer.field(it ? "Servizio" : "Service", copy.name);
+  if (!postal) writer.field(it ? "Tipologia" : "Type", addressTypeLabel(addressType, lang));
   writer.field(it ? "Descrizione" : "Description", copy.description);
   writer.field(it ? "Durata" : "Duration", copy.months(data.months));
   writer.field(it ? "Data di inizio contratto" : "Contract start date", data.startDate);
@@ -196,11 +199,13 @@ export async function buildRequestPdf(opts: { data: RequestData; lang: Lang; sho
 
   writer.section(it ? "Allegato 1 — Servizi aggiuntivi richiesti" : "Annex 1 — Requested additional services");
   if (!priced.addonLines.length) writer.text(it ? "Nessun servizio opzionale a canone selezionato." : "No optional recurring services selected.");
-  for (const line of priced.addonLines) writer.text(`${it ? line.titleIt : line.titleEn} x ${line.quantity}: ${formatEur(line.monthlyCents, lang)}/${it ? "mese" : "month"}${line.annualCents ? ` + ${formatEur(line.annualCents, lang)}/${it ? "anno numero VoIP" : "year VoIP number"}` : ""}. ${it ? "Totale periodo" : "Period total"}: ${formatEur(line.totalCents, lang)} ${it ? "+ IVA" : "+ VAT"}.`);
+  for (const line of priced.addonLines) writer.text(line.code === OFFICE_HOURS_ADDON
+    ? `${it ? line.titleIt : line.titleEn} x ${line.quantity} ${it ? "ore" : "hours"}: ${formatEur(line.monthlyCents, lang)}/${it ? "ora" : "hour"}. ${it ? "Totale (una tantum, non rimborsabile se non utilizzato)" : "Total (one-off, not refundable if unused)"}: ${formatEur(line.totalCents, lang)} ${it ? "+ IVA" : "+ VAT"}.`
+    : `${it ? line.titleIt : line.titleEn} x ${line.quantity}: ${formatEur(line.monthlyCents, lang)}/${it ? "mese" : "month"}${line.annualCents ? ` + ${formatEur(line.annualCents, lang)}/${it ? "anno numero VoIP" : "year VoIP number"}` : ""}. ${it ? "Totale periodo" : "Period total"}: ${formatEur(line.totalCents, lang)} ${it ? "+ IVA" : "+ VAT"}.`);
   if (postal) writer.text(it ? "I costi a consumo, postali e di spedizione sono esclusi dal totale iniziale e si applicano solo ai servizi richiesti." : "Usage, postage and shipping charges are excluded from the initial total and apply only to requested services.");
-  writer.section(it ? `Condizioni dell’offerta di ${shortServiceLabel(product.code, lang).toLowerCase()} accettate` : `Accepted ${shortServiceLabel(product.code, lang).toLowerCase()} offer terms`);
+  writer.section(it ? `Condizioni dell’offerta di ${shortServiceLabel(product.code, lang, addressType).toLowerCase()} accettate` : `Accepted ${shortServiceLabel(product.code, lang, addressType).toLowerCase()} offer terms`);
   writer.text(`${it ? "Versione" : "Version"}: ${product.termsRevision} / ${product.version.slice(0, 16)}`, { size: 8, gap: 10 });
-  for (const paragraph of termsText(product, lang).split("\n")) writer.text(paragraph, { size: 9, gap: 4 });
+  for (const paragraph of termsText(product, lang, addressType).split("\n")) writer.text(paragraph, { size: 9, gap: 4 });
   // Footer on every page
   const pages = pdf.getPages();
   pages.forEach((page, index) => {
@@ -218,7 +223,7 @@ export async function buildRequestPdf(opts: { data: RequestData; lang: Lang; sho
   // Legal-address service only (the postal one gives no registered office): Cube Engineering's authorization to use the
   // address, as a letter on its own last page. Added after the footer loop, so it has its own letterhead and footer and
   // does not change the "n / total" numbering of the request module.
-  if (!postal) await appendAuthorizationPage(pdf, { companyName: data.companyName, representativeName: data.representativeName, startDate: data.startDate, companyExists: data.companyExists, companyAddress: data.companyAddress, companyCap: data.companyCap, companyCity: data.companyCity, companyCountry: data.companyCountry, shortRef, date: opts.createdAt });
+  if (!postal && addressType === "registered_office") await appendAuthorizationPage(pdf, { companyName: data.companyName, representativeName: data.representativeName, startDate: data.startDate, companyExists: data.companyExists, companyAddress: data.companyAddress, companyCap: data.companyCap, companyCity: data.companyCity, companyCountry: data.companyCountry, shortRef, date: opts.createdAt });
 
   return pdf.save();
 }

@@ -1,4 +1,5 @@
 import type { PaymentSettings } from "./payment-copy";
+import { DEFAULT_ADDRESS_TYPE, LOCAL_UNIT_HOURS, OFFICE_HOURS_ADDON, isAddressType, type AddressType } from "./address-type";
 export type Lang = "it" | "en";
 export type ServiceCode = "legal_unit" | "postal";
 export type DurationMonths = 3 | 6 | 12 | 24 | 36 | 48;
@@ -12,12 +13,12 @@ export type Quote = {
   service: ServiceCode; catalogVersion: string; months: number; listCents: number; baseCents: number; offerApplied: boolean;
   newActivationDiscountCents: number; additionalDomiciliationDiscountCents: number; onlineDiscountCents: number; discountCodeCents: number; discountCode: string | null; discountCodeBps: number; serviceNetCents: number;
   addonLines: (SelectedAddon & { titleIt: string; titleEn: string; monthlyCents: number; annualCents: number; totalCents: number })[];
-  addonsCents: number; netCents: number; vatBps: number; vatCents: number; totalCents: number; renewalBaseCents: number; newActivationEligible: boolean; additionalDomiciliationEligible: boolean; onlineDiscountApplied: boolean;
+  addonsCents: number; addressType: AddressType; netCents: number; vatBps: number; vatCents: number; totalCents: number; renewalBaseCents: number; newActivationEligible: boolean; additionalDomiciliationEligible: boolean; onlineDiscountApplied: boolean;
 };
 export const flag = (v: boolean | string | undefined) => v === true || v === "true";
 export function offerActive(product: ProductOffer, now = new Date()) { return !product.offerValidUntil || now.getTime() <= new Date(product.offerValidUntil).getTime(); }
 export function tierFor(product: ProductOffer, months: number) { return product.tiers.find(t => t.months === months); }
-export function quote(product: ProductOffer, input: { months: number; newActivation?: boolean | string; additionalDomiciliation?: boolean | string; onlineActivation?: boolean | string; discountCode?: { code: string; bps: number; months?: number[] } | null; addons?: SelectedAddon[]; now?: Date }): Quote | null {
+export function quote(product: ProductOffer, input: { months: number; newActivation?: boolean | string; additionalDomiciliation?: boolean | string; onlineActivation?: boolean | string; discountCode?: { code: string; bps: number; months?: number[] } | null; addons?: SelectedAddon[]; addressType?: string; now?: Date }): Quote | null {
   const tier = tierFor(product, input.months); if (!tier) return null;
   const offerApplied = offerActive(product, input.now) && tier.offerCents !== null;
   const baseCents = offerApplied ? tier.offerCents! : tier.listCents;
@@ -39,14 +40,22 @@ export function quote(product: ProductOffer, input: { months: number; newActivat
   const serviceNetCents = baseCents - newActivationDiscountCents - additionalDomiciliationDiscountCents - onlineDiscountCents - discountCodeCents;
   const seen = new Set<string>(); const addonLines: Quote["addonLines"] = [];
   for (const selection of input.addons || []) {
-    const addon = product.addons.find(a => a.code === selection.code && a.selectable);
+    // The office hours are only ever added by the local-unit rule below, never picked (or repeated) by the customer.
+    const addon = product.addons.find(a => a.code === selection.code && a.selectable && a.code !== OFFICE_HOURS_ADDON);
     if (!addon || seen.has(addon.code) || !Number.isInteger(selection.quantity) || selection.quantity < 1 || selection.quantity > addon.maxQuantity) return null;
     seen.add(addon.code);
     addonLines.push({ ...selection, titleIt: addon.titleIt, titleEn: addon.titleEn, monthlyCents: addon.priceCents, annualCents: addon.annualCents, totalCents: selection.quantity * (addon.priceCents * tier.months + addon.annualCents * Math.ceil(tier.months / 12)) });
   }
+  // Local unit: the office hours that justify the use of the address are part of the price, whatever the customer picks.
+  const addressType: AddressType = product.code === "legal_unit" && isAddressType(input.addressType) ? input.addressType : DEFAULT_ADDRESS_TYPE;
+  if (addressType === "local_unit") {
+    const hours = product.addons.find(a => a.code === OFFICE_HOURS_ADDON);
+    if (!hours) return null;
+    addonLines.push({ code: hours.code, quantity: LOCAL_UNIT_HOURS, titleIt: hours.titleIt, titleEn: hours.titleEn, monthlyCents: hours.priceCents, annualCents: hours.annualCents, totalCents: LOCAL_UNIT_HOURS * hours.priceCents });
+  }
   const addonsCents = addonLines.reduce((sum, line) => sum + line.totalCents, 0);
   const netCents = serviceNetCents + addonsCents; const vatCents = Math.round(netCents * product.vatBps / 10000);
-  return { service: product.code, catalogVersion: product.version, months: tier.months, listCents: tier.listCents, baseCents, offerApplied, newActivationDiscountCents, additionalDomiciliationDiscountCents, onlineDiscountCents, discountCodeCents, discountCode: code ? code.code : null, discountCodeBps: code ? code.bps : 0, serviceNetCents, addonLines, addonsCents, netCents, vatBps: product.vatBps, vatCents, totalCents: netCents + vatCents, renewalBaseCents: baseCents, newActivationEligible, additionalDomiciliationEligible, onlineDiscountApplied };
+  return { service: product.code, catalogVersion: product.version, months: tier.months, listCents: tier.listCents, baseCents, offerApplied, newActivationDiscountCents, additionalDomiciliationDiscountCents, onlineDiscountCents, discountCodeCents, discountCode: code ? code.code : null, discountCodeBps: code ? code.bps : 0, serviceNetCents, addonLines, addonsCents, addressType, netCents, vatBps: product.vatBps, vatCents, totalCents: netCents + vatCents, renewalBaseCents: baseCents, newActivationEligible, additionalDomiciliationEligible, onlineDiscountApplied };
 }
 export function formatEur(cents: number, lang: Lang = "it") { return new Intl.NumberFormat(lang === "it" ? "it-IT" : "en-GB", { style: "currency", currency: "EUR" }).format(cents / 100); }
 export function monthlyEquivalent(cents: number, months: number, lang: Lang = "it") { return formatEur(Math.round(cents / months), lang); }
@@ -69,16 +78,19 @@ export function activationHref(service: ServiceCode, lang: Lang) { return `${lan
 // Short form of the service name, without the "/ Unità Locale" suffix: used wherever space is
 // tight (bank-transfer causale, payment-provider transaction description), since the full
 // copyFor(...).name is too long for those fields.
-export function shortServiceLabel(service: ServiceCode, lang: Lang) {
+export function shortServiceLabel(service: ServiceCode, lang: Lang, addressType: AddressType = DEFAULT_ADDRESS_TYPE) {
   const it = lang === "it";
-  return service === "postal" ? (it ? "Domiciliazione Postale" : "Business Mailing Address") : (it ? "Domiciliazione Sede Legale" : "Registered Office Address");
+  if (service === "postal") return it ? "Domiciliazione Postale" : "Business Mailing Address";
+  if (addressType === "local_unit") return it ? "Domiciliazione Unità Locale" : "Local Unit Address";
+  if (addressType === "secondary_office") return it ? "Domiciliazione Sede Secondaria" : "Secondary Office Address";
+  return it ? "Domiciliazione Sede Legale" : "Registered Office Address";
 }
 /** Bank-transfer reason: the service, the company (or future company) name and the practice reference, e.g.
  * "Domiciliazione Sede Legale - Esempio S.r.l. - Rif. RSSMRA-261201-1015-DSL". The name is capped so the whole reason
  * stays well inside the length banks accept. */
-export function bankTransfer(lang: Lang, service: ServiceCode = "legal_unit", companyName?: string, orderRef?: string) {
+export function bankTransfer(lang: Lang, service: ServiceCode = "legal_unit", companyName?: string, orderRef?: string, addressType?: AddressType) {
   const it = lang === "it";
-  const serviceLabel = shortServiceLabel(service, lang);
+  const serviceLabel = shortServiceLabel(service, lang, addressType);
   const name = (companyName ?? "").replace(/\s+/g, " ").trim().slice(0, 80).trim();
   const reason = name && orderRef ? `${serviceLabel} - ${name} - ${it ? "Rif." : "Ref."} ${orderRef}` : serviceLabel;
   return {

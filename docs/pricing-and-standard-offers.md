@@ -37,6 +37,19 @@ Lo sconto domiciliazioni aggiuntive e lo sconto nuove attivazioni della sede leg
 
 Il sito legge le tabelle ad ogni richiesta delle pagine interessate, senza listini numerici di fallback nel frontend. Non serve ricompilare per modificare i prezzi. Il server controlla la versione dell'intero catalogo/condizioni e rifiuta preventivi d'acquisto non più aggiornati. Gli importi accettati sono salvati in `orders.quote_data`: PDF, email e provider di pagamento usano lo stesso snapshot.
 
+## Tipologia di sede (solo sede legale / unità locale)
+
+Nel modulo di richiesta e nell'acquisto online, se la società è già costituita, un menu permette di scegliere **Sede legale** (predefinita), **Unità locale** o **Sede secondaria**. Non esiste per il servizio postale. Il valore (`addressType`) è salvato in `form_data`/`quote_data` dell'ordine: nessuna colonna, nessun SQL. Gli ordini precedenti non hanno il valore e valgono come sede legale.
+
+- Durata e tariffe sono identiche per le tre tipologie.
+- **Unità locale**: si aggiungono in automatico 5 ore di utilizzo ufficio (voce di catalogo `legal_office_hours`, prezzo letto dal database, oggi 25 € + IVA/ora), una tantum, non scontate e non rimovibili, con IVA. Il canone di rinnovo non cambia.
+- Condizioni accettate (testo dell'offerta, PDF, email): il centro uffici non risponde dell'indisponibilità delle sale e l'importo delle ore non è rimborsabile se non usate.
+- **Sede secondaria**: avviso che l'iscrizione al Registro imprese e il rappresentante stabile sono a cura del cliente.
+- In tutti i testi dell'unità locale e della sede secondaria: la sede non può essere indicata all'INPS come luogo di lavoro stabile di dipendenti o collaboratori.
+- La pagina di autorizzazione all'uso dell'indirizzo (allegata al PDF) è prevista solo per la sede legale; i contratti per unità locale e sede secondaria sono ancora da definire.
+- L'assistente virtuale spiega le tre tipologie (testo in `src/lib/concierge-knowledge.ts`) senza promettere accettazione da Camera di Commercio o INPS.
+- Le schede ordine dell'area admin non mostrano ancora la tipologia (visibile nelle email, nel PDF e nella causale del bonifico).
+
 ## Popup offerta standard
 
 `POST /api/standard-offer` riceve titolo (Mr/Ms), nome, cognome, email, servizio, lingua, consenso e ID univoco della richiesta. Include honeypot, rate limiting, validazione lato server, escape HTML e prevenzione degli invii doppi.

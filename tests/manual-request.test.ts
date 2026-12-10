@@ -112,3 +112,39 @@ test("the standard offer email lays out prices, the new-activation example and t
   const expired = buildStandardOfferEmail({ ...base, lang: "it" }, { ...product, offerValidUntil: "2000-01-01T00:00:00Z" } as ProductOffer);
   assert.ok(!expired.text.includes("Esempio:") && !expired.text.includes("(*)") && !expired.html.includes("line-through"), "no offer column once the offers have expired");
 });
+
+// ---- address type (sede legale / unità locale / sede secondaria) --------------------------------------------------
+const hoursProduct = { code: "legal_unit", vatBps: 2200, tiers: [{ months: 12, listCents: 60000, offerCents: null, newActivation: false, additionalDomiciliation: false }], newActivationDiscountEnabled: false, additionalDiscountEnabled: false, smart3x24Active: false, smart6x24Active: false,
+  addons: [{ code: "legal_office_hours", titleIt: "Affitto ufficio temporaneo attrezzato", titleEn: "Temporary equipped office rental", priceCents: 2500, annualCents: 0, billing: "per_hour", maxQuantity: 1, selectable: false }] } as unknown as ProductOffer;
+const mailFor = (extra: object) => {
+  const parsed = parse({ ...exists, representativePhone: "+393331234567", ...extra }); assert.equal(parsed.success, true); if (!parsed.success) throw new Error("invalid fixture");
+  return buildManualRequestEmail(parsed.data, hoursProduct, new Date("2026-11-28T10:30:00Z")).text;
+};
+
+test("without an address type the request is a registered office and the email says so", () => {
+  const text = mailFor({});
+  assert.match(text, /Tipologia: Sede legale/);
+  assert.doesNotMatch(text, /Ore ufficio incluse|INPS/);
+});
+
+test("a local unit email lists the 5 office hours at the catalogue price and the INPS warning", () => {
+  const text = mailFor({ addressType: "local_unit" });
+  assert.match(text, /Tipologia: Unità locale/);
+  assert.match(text, /Ore ufficio incluse: 5 × 25,00/);
+  assert.ok(text.includes("Attenzione: la nostra sede non può essere indicata all’INPS come luogo di lavoro stabile di dipendenti o collaboratori."));
+  assert.match(text, /Contratto: 12 mesi: .*600,00/);
+});
+
+test("a secondary office email has the stable-representative notice and no hours", () => {
+  const text = mailFor({ addressType: "secondary_office" });
+  assert.match(text, /Tipologia: Sede secondaria/);
+  assert.match(text, /rappresentante stabile/);
+  assert.doesNotMatch(text, /Ore ufficio incluse/);
+});
+
+test("a local unit or secondary office needs an existing company and the legal-address service", () => {
+  assert.ok(failedPaths({ ...base, addressType: "local_unit", representativePhone: "+393331234567" }).includes("addressType"));
+  assert.ok(failedPaths({ ...exists, service: "postal", months: "6", addressType: "secondary_office", representativePhone: "+393331234567" }).includes("addressType"));
+  assert.equal(parse({ ...exists, addressType: "local_unit", representativePhone: "+393331234567" }).success, true);
+  assert.ok(!parse({ ...exists, addressType: "villa", representativePhone: "+393331234567" }).success);
+});

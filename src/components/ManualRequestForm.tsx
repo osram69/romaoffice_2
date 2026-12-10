@@ -6,6 +6,8 @@ import { normalizePhone } from "@/lib/request";
 import { track } from "@/lib/analytics";
 import { isValidTaxCode } from "@/lib/codice-fiscale";
 import { LegalLinkModal } from "./LegalLinkModal";
+import { AddressTypeField } from "./AddressTypeField";
+import { DEFAULT_ADDRESS_TYPE, OFFICE_HOURS_ADDON, type AddressType } from "@/lib/address-type";
 import { PrivacyNoticeContent } from "./LegalContent";
 
 type Step = "form" | "code" | "done";
@@ -18,6 +20,8 @@ export function ManualRequestForm({ product, lang, onDone }: { product: ProductO
   const form = useRef<HTMLFormElement>(null);
   const [step, setStep] = useState<Step>("form"); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [companyExists, setCompanyExists] = useState(postal); const [months, setMonths] = useState("");
+  const [addressType, setAddressType] = useState<AddressType>(DEFAULT_ADDRESS_TYPE);
+  const officeHours = product.addons?.find(a => a.code === OFFICE_HOURS_ADDON); const hourPrice = officeHours ? formatEur(officeHours.priceCents, lang) : "";
   const [requestId, setRequestId] = useState(""); const [phone, setPhone] = useState(""); const [email, setEmail] = useState("");
   const [code, setCode] = useState(""); const [wait, setWait] = useState(0); const [verified, setVerified] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
@@ -75,7 +79,7 @@ export function ManualRequestForm({ product, lang, onDone }: { product: ProductO
     if (!fd.get("consent")) { setError(it ? "È necessario il consenso al trattamento dei dati per inviare la richiesta." : "Consent to data processing is required to send the request."); return; }
     setBusy(true);
     try {
-      const body = { ...Object.fromEntries(fd), service: product.code, lang, companyExists, consent: true, ...(requestId ? { requestId } : {}) };
+      const body = { ...Object.fromEntries(fd), service: product.code, lang, companyExists, addressType: companyExists && !postal ? addressType : DEFAULT_ADDRESS_TYPE, consent: true, ...(requestId ? { requestId } : {}) };
       const saved = await post("/api/manual-request", body);
       if (!saved.ok) {
         const fields = Array.isArray(saved.data.fields) ? (saved.data.fields as string[]).filter(f => CHECKED_FIELDS.has(f)) : [];
@@ -119,7 +123,8 @@ export function ManualRequestForm({ product, lang, onDone }: { product: ProductO
         {text("companyName", it ? "Denominazione società costituita/costituenda" : "Company name (existing or being formed)")}
         <label htmlFor={`${id}-legalForm`}>{it ? "Forma giuridica" : "Legal form"}*<select id={`${id}-legalForm`} name="legalForm" required defaultValue="" {...aria("legalForm")}><option value="" disabled>{it ? "Seleziona" : "Select"}</option>{LEGAL_FORMS.map(([value, a, b]) => <option key={value} value={value}>{it ? a : b}</option>)}</select>{err("legalForm")}</label>
       </div>
-      {!postal && <label className="check-label"><input type="checkbox" checked={companyExists} onChange={e => { setCompanyExists(e.target.checked); setMonths(""); }} /> <span>{it ? "La società è già costituita" : "The company is already incorporated"}</span></label>}
+      {!postal && <label className="check-label"><input type="checkbox" checked={companyExists} onChange={e => { setCompanyExists(e.target.checked); setMonths(""); if (!e.target.checked) setAddressType(DEFAULT_ADDRESS_TYPE); }} /> <span>{it ? "La società è già costituita" : "The company is already incorporated"}</span></label>}
+      {!postal && companyExists && <AddressTypeField lang={lang} value={addressType} onChange={setAddressType} hourPrice={hourPrice} />}
       {companyExists && <fieldset className="form-grid"><legend>{it ? "Dati della società già costituita" : "Details of the incorporated company"}</legend>
         {text("companyAddress", it ? "Sede in Via" : "Registered address", { maxLength: 240, autoComplete: "off" })}
         {text("companyCity", it ? "Città" : "City", { maxLength: 80 })}

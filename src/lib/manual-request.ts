@@ -5,6 +5,7 @@ import { normalizePhone } from "./request";
 import { isValidTaxCode } from "./codice-fiscale";
 import { formatPersonName } from "./person-name";
 import { lowerEmail } from "./email-format";
+import { ADDRESS_TYPES, DEFAULT_ADDRESS_TYPE, LOCAL_UNIT_HOURS, OFFICE_HOURS_ADDON, addressTypeLabel, addressTypeNotices } from "./address-type";
 
 export const LEGAL_FORMS = ["srl_spa_snc", "ditta_individuale", "associazione", "altro"] as const;
 const optional = (max: number) => z.string().trim().max(max).default("");
@@ -14,6 +15,8 @@ const rome = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Europe/Rome
 /** Online version of the "Modulo richiesta domiciliazione sede legale". The mobile number is verified by SMS before the request counts. */
 export const manualRequestSchema = z.object({
   service: z.enum(["legal_unit", "postal"]), lang: z.enum(["it", "en"]),
+  // Registered office (default), local unit or secondary office: the last two only for a company that already exists.
+  addressType: z.enum(ADDRESS_TYPES).default(DEFAULT_ADDRESS_TYPE),
   companyName: z.string().trim().min(2).max(200), legalForm: z.enum(LEGAL_FORMS), companyExists: z.boolean(),
   // Only for a company that already exists ("se la società è già costituita").
   companyAddress: optional(240), companyCity: optional(80), companyCap: optional(10), companyProvince: province,
@@ -37,6 +40,8 @@ export const manualRequestSchema = z.object({
   const birth = new Date(`${v.birthDate}T12:00:00Z`);
   if (!Number.isFinite(birth.getTime()) || birth.toISOString().slice(0, 10) !== v.birthDate || v.birthDate >= today) issue("birthDate", "invalid-date");
   if (v.service === "postal" && !v.companyExists) issue("companyExists", "postal-needs-existing");
+  if (v.addressType !== DEFAULT_ADDRESS_TYPE && v.service === "postal") issue("addressType", "address-type-invalid");
+  else if (v.addressType !== DEFAULT_ADDRESS_TYPE && !v.companyExists) issue("addressType", "address-type-needs-existing-company");
   if (v.service === "postal" && ![6, 12].includes(v.months as number)) issue("months", "postal-duration-invalid");
   if (typeof v.months === "number" && ![3, 6, 12, 24, 36, 48].includes(v.months)) issue("months", "invalid-duration");
   if (typeof v.months === "string" && (v.service !== "legal_unit" || v.companyExists)) issue("months", "smart-only-new-company");
@@ -70,6 +75,9 @@ export function buildManualRequestEmail(input: ManualRequestInput, product: Prod
   }
   const when = verifiedAt.toLocaleString(it ? "it-IT" : "en-GB", { timeZone: "Europe/Rome", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
   const yes = it ? "Sì" : "Yes";
+  const legalUnit = product.code === "legal_unit";
+  const officeHours = product.addons?.find(a => a.code === OFFICE_HOURS_ADDON);
+  const notices = legalUnit ? addressTypeNotices(input.addressType, lang, officeHours ? formatEur(officeHours.priceCents, lang) : "") : [];
   const row = (label: string, value: string): [string, string] => [label, value];
   const company: [string, string][] = input.companyExists ? [
     row(it ? "Sede" : "Registered address", `${input.companyAddress}, ${input.companyCap} ${input.companyCity} (${input.companyProvince})`),
@@ -79,6 +87,7 @@ export function buildManualRequestEmail(input: ManualRequestInput, product: Prod
   ] : [];
   const rows: [string, string][] = [
     row(it ? "Servizio" : "Service", copy.name),
+    ...(legalUnit ? [row(it ? "Tipologia" : "Type", addressTypeLabel(input.addressType, lang))] : []),
     row(it ? "Denominazione società" : "Company name", input.companyName), row(it ? "Forma giuridica" : "Legal form", FORM_LABELS[input.legalForm][it ? 0 : 1]),
     row(it ? "Società già costituita" : "Company already incorporated", input.companyExists ? yes : (it ? "No (costituenda)" : "No (being formed)")),
     ...company,
@@ -88,6 +97,7 @@ export function buildManualRequestEmail(input: ManualRequestInput, product: Prod
     row(it ? "Codice Fiscale referente" : "Representative's tax code", input.representativeTaxCode),
     row("Email", input.email), row(it ? "Cellulare" : "Mobile", input.representativePhone),
     row(it ? "Contratto" : "Agreement", rate), row(it ? "Data inizio contratto" : "Start date", input.startDate),
+    ...(legalUnit && input.addressType === "local_unit" ? [row(it ? "Ore ufficio incluse" : "Office hours included", officeHours ? `${LOCAL_UNIT_HOURS} × ${formatEur(officeHours.priceCents, lang)} ${it ? "+ IVA" : "+ VAT"}` : `${LOCAL_UNIT_HOURS} ${it ? "ore" : "hours"}`)] : []),
     ...(input.notes ? [row(it ? "Note" : "Notes", input.notes)] : []),
     row(it ? "Verifica SMS" : "SMS verification", it ? `Cellulare verificato via SMS il ${when} (vale come firma dell'invio)` : `Mobile number verified by SMS on ${when} (acts as signature of the request)`),
   ];
@@ -96,6 +106,7 @@ export function buildManualRequestEmail(input: ManualRequestInput, product: Prod
     greeting, "",
     it ? "Abbiamo ricevuto la Sua richiesta di domiciliazione tramite il modulo online, confermata con il codice inviato via SMS. Nessun pagamento è stato effettuato: prepareremo il contratto e i dati per il pagamento e Le scriveremo a breve a questo stesso indirizzo." : "We received your domiciliation request through the online form, confirmed with the code sent by SMS. No payment has been made: we will prepare the agreement and payment details and write back to you shortly at this address.",
     "", ...rows.map(([label, value]) => `${label}: ${value}`), "",
+    ...(notices.length ? [...notices, ""] : []),
     "ROMA OFFICESHARING", "Cube Engineering s.r.l.", "Via Venti Settembre, 118 int.1 — 00187 Roma", "+39 06 21.11.6268 · info@romaofficesharing.it",
     it ? "Privacy e revoca del consenso: cubeng@pec.it — +39 06 21116268" : "Privacy and consent withdrawal: cubeng@pec.it — +39 06 21116268",
   ].join("\n");

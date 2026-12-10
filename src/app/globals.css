@@ -144,3 +144,8 @@
   .concierge-form textarea{font-size:1rem}
 }
 @media(prefers-reduced-motion:reduce){.concierge-fab{transition:opacity .01ms;transform:none!important}.concierge-panel{animation:none}}
+
+/* Type-of-address menu (sede legale / unità locale / sede secondaria) and its notices, in the request forms */
+.address-type-field{display:grid;gap:10px;margin:14px 0}
+.address-type-notes{display:grid;gap:8px;padding:12px 16px;border-radius:12px;background:#fff7ec;border-left:4px solid var(--accent-orange);font-size:.88rem;line-height:1.5}
+.address-type-notes p{margin:0}

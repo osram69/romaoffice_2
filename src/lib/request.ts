@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isValidTaxCode } from "./codice-fiscale";
 import { formatPersonName, splitPersonName } from "./person-name";
 import { lowerEmail } from "./email-format";
+import { ADDRESS_TYPES, DEFAULT_ADDRESS_TYPE } from "./address-type";
 /** "Via Roma 1, 00185 Roma, Italia": the current registered address as one line, leaving out whatever was not filled in
  * (orders placed before the postal code, city and country fields existed only have the street part). */
 export function formatCompanyAddress(d: { companyAddress?: string; companyCap?: string; companyCity?: string; companyCountry?: string }): string {
@@ -18,6 +19,7 @@ function personParts(first: string, last: string, whole: string) {
 export const normalizePhone = (value: string) => value.trim().replace(/^00/, "+").replace(/[\s.()\/-]/g, "");
 export const requestSchema = z.object({
   lang: z.enum(["it", "en"]).default("it"), service: z.enum(["legal_unit", "postal"]).default("legal_unit"),
+  addressType: z.enum(ADDRESS_TYPES).default(DEFAULT_ADDRESS_TYPE),
   orderId: z.string().uuid().optional(), catalogVersion: z.string().regex(/^[a-f\d]{64}$/), termsVersion: z.string().regex(/^[a-f\d]{64}$/), termsAccepted: z.boolean().default(false),
   companyExists: z.boolean().default(false), companyName: z.string().trim().min(2).max(200),
   companyVat: z.string().trim().max(30).default(""), companyTaxCode: z.string().trim().max(30).default(""),
@@ -47,6 +49,9 @@ export const requestSchema = z.object({
   const max = new Date(now); max.setFullYear(max.getFullYear() + 2);
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== v.startDate || v.startDate < today || date > max) ctx.addIssue({ code: "custom", path: ["startDate"], message: "invalid-date" });
   if (v.service === "postal" && (![6, 12].includes(v.months) || v.newActivation)) ctx.addIssue({ code: "custom", path: ["months"], message: "postal-duration-invalid" });
+  // Local unit and secondary office presuppose a registered office elsewhere: only for a company that already exists, and never for the postal service.
+  if (v.addressType !== DEFAULT_ADDRESS_TYPE && v.service === "postal") ctx.addIssue({ code: "custom", path: ["addressType"], message: "address-type-invalid" });
+  else if (v.addressType !== DEFAULT_ADDRESS_TYPE && !v.companyExists) ctx.addIssue({ code: "custom", path: ["addressType"], message: "address-type-needs-existing-company" });
   if (!v.termsAccepted) ctx.addIssue({ code: "custom", path: ["termsAccepted"], message: "terms-required" });
   if (v.service === "postal" && !isValidTaxCode(v.companyTaxCode)) ctx.addIssue({ code: "custom", path: ["companyTaxCode"], message: "invalid-tax-code" });
   // An already-existing company must give a way to be invoiced/notified: a PEC or an SDI code (either one is enough; with an SDI code the PEC is optional).

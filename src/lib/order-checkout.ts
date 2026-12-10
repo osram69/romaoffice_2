@@ -30,7 +30,7 @@ export async function checkoutOrder(req: NextRequest, orderId: string, provider:
     // The practice number comes first so it survives any truncation on the provider's side and lets the
     // payment be matched to the order from the SumUp/Stripe/PayPal transaction list.
     const practiceRef = shortOrderRef(data.representativeTaxCode, order.createdAt, snapshot.product.code);
-    const description = `${practiceRef} — ${shortServiceLabel(snapshot.product.code, data.lang)} — ${copy.months(order.durationMonths)} — ${data.representativeName} (CF ${data.representativeTaxCode})`;
+    const description = `${practiceRef} — ${shortServiceLabel(snapshot.product.code, data.lang, data.addressType)} — ${copy.months(order.durationMonths)} — ${data.representativeName} (CF ${data.representativeTaxCode})`;
     // What the provider's transaction list shows: what was bought (DSL / DP), buyer's codice fiscale, practice number.
     const transactionLabel = `${serviceCode(snapshot.product.code)} — CF ${data.representativeTaxCode} — ${practiceRef}`;
     const session = await createPaymentSession({ provider, service: snapshot.product.code, orderId, lang: data.lang, origin, email: order.email, totalCents: order.amountCents, description, transactionLabel, testMode });

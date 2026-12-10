@@ -1,4 +1,5 @@
 import type { PaymentSettings } from "./payment-copy";
+import { DEFAULT_ADDRESS_TYPE, addressTypeNotices, type AddressType } from "./address-type";
 import { copyFor, formatEur, renewalNote, validity, type ProductOffer, type Lang } from "./pricing";
 function onlinePaymentLine(settings: PaymentSettings, lang: Lang) {
   const it = lang === "it";
@@ -10,7 +11,7 @@ function onlinePaymentLine(settings: PaymentSettings, lang: Lang) {
   return it ? "Contattaci per i metodi di pagamento." : "Contact us for payment methods.";
 }
 export type OfferTerms = { heading: string; included: string[]; extrasHeading: string; extras: string[]; paragraphs: string[]; paymentHeading: string; payment: string[]; deposit: string };
-export function offerTerms(product: ProductOffer, lang: Lang): OfferTerms {
+export function offerTerms(product: ProductOffer, lang: Lang, addressType: AddressType = DEFAULT_ADDRESS_TYPE): OfferTerms {
   const it = lang === "it";
   const price = (code: string) => { const a = product.addons.find(a => a.code === code); if (!a) throw new Error(`Missing catalogue addon: ${code}`); return a; };
   const n = product.includedOpenings;
@@ -49,6 +50,7 @@ export function offerTerms(product: ProductOffer, lang: Lang): OfferTerms {
       ...(product.newActivationDiscountEnabled ? [it ? `Sconto una-tantum del ${product.newActivationDiscountBps / 100}% per nuove attivazioni sulle durate contrassegnate, entro la validità dell’offerta.` : `A one-off ${product.newActivationDiscountBps / 100}% new-activation discount applies to marked durations within the offer period.`] : []),
       renewalNote(product, lang),
       ...(product.additionalDiscountEnabled ? [additionalNote(product, lang)] : []),
+      ...addressTypeNotices(addressType, lang, it ? amount(officeHours.priceCents) : formatEur(officeHours.priceCents, lang)),
       it ? `Prezzi IVA ${product.vatBps / 100}% esclusa. L’utilizzo dell’indirizzo è soggetto al contratto e alla verifica della documentazione.` : `Prices exclude ${product.vatBps / 100}% VAT. Address use is subject to the agreement and document checks.`,
     ],
     paymentHeading: it ? "Pagamento anticipato" : "Payment in advance", payment: [onlinePaymentLine(product.paymentSettings, lang)], deposit: it ? "NOTA: non è previsto deposito cauzionale" : "NOTE: no security deposit is required",
@@ -104,7 +106,7 @@ export function offerTerms(product: ProductOffer, lang: Lang): OfferTerms {
 export function additionalNote(product: ProductOffer, lang: Lang) {
   return lang === "it" ? `E' previsto uno sconto del ${product.additionalDiscountBps / 100}% per domiciliazioni aggiuntive aventi stesso referente/amministratore` : `A ${product.additionalDiscountBps / 100}% discount applies to additional address services with the same contact person/administrator.`;
 }
-export function termsText(product: ProductOffer, lang: Lang) {
-  const t = offerTerms(product, lang);
+export function termsText(product: ProductOffer, lang: Lang, addressType: AddressType = DEFAULT_ADDRESS_TYPE) {
+  const t = offerTerms(product, lang, addressType);
   return [t.heading, ...t.included.map(v => `• ${v}`), "", t.extrasHeading, ...t.extras.map(v => `• ${v}`), "", ...t.paragraphs, "", t.paymentHeading, ...t.payment.map(v => `- ${v}`), "", t.deposit].filter(v => v !== undefined).join("\n");
 }

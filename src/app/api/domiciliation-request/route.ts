@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
     const values = {
       email: data.email, phone: data.phone, service: data.service, durationMonths: data.months, amountCents: priced.totalCents,
       formData: data, quoteData: { product, quote: priced, createdAt: now.toISOString(), ...(parentCheck ? { parentCheck } : {}) }, accessTokenHash: digest(raw),
-      termsVersion: product.version, termsAcceptedAt: data.termsAccepted ? now : null, termsText: termsText(product, data.lang), updatedAt: now,
+      termsVersion: product.version, termsAcceptedAt: data.termsAccepted ? now : null, termsText: termsText(product, data.lang, data.addressType), updatedAt: now,
     };
     await db.transaction(async tx => {
       if (data.orderId) {

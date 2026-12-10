@@ -11,6 +11,8 @@ export type ConfirmationEmailInput = {
   lang: "it" | "en";
   postal: boolean;
   serviceName: string;
+  /** Registered office / local unit / secondary office, for the legal-address service. */
+  addressTypeLabel?: string;
   shortRef: string;
   durationText: string;
   startDate: string; // ISO yyyy-mm-dd, as typed in the request form
@@ -64,7 +66,7 @@ export function buildConfirmationEmail(i: ConfirmationEmailInput): { html: strin
 
   const L = {
     summary: it ? "Riepilogo della richiesta" : "Request summary",
-    service: it ? "Servizio" : "Service", ref: it ? "Pratica" : "Reference", duration: it ? "Durata" : "Duration", start: it ? "Decorrenza" : "Start date",
+    service: it ? "Servizio" : "Service", type: it ? "Tipologia" : "Type", ref: it ? "Pratica" : "Reference", duration: it ? "Durata" : "Duration", start: it ? "Decorrenza" : "Start date",
     holder: it ? "Referente" : "Contact", taxCode: it ? "Codice fiscale" : "Tax code", email: "Email", phone: it ? "Cellulare" : "Mobile",
     pec: "PEC", sdi: "SDI",
     cost: it ? "Importi" : "Amounts", net: it ? "Imponibile" : "Net amount", vat: it ? "IVA" : "VAT", total: it ? "Totale" : "Total",
@@ -87,6 +89,7 @@ export function buildConfirmationEmail(i: ConfirmationEmailInput): { html: strin
   // --- plain text -------------------------------------------------------------------------------
   const textRows = [
     i.serviceName,
+    ...(i.addressTypeLabel ? [`${L.type}: ${i.addressTypeLabel}`] : []),
     `${L.ref}: ${i.shortRef}`,
     `${L.duration}: ${i.durationText} — ${L.start.toLowerCase()}: ${start}`,
     `${L.holder}: ${i.representativeName} (${L.taxCode} ${i.representativeTaxCode})`,
@@ -120,7 +123,7 @@ export function buildConfirmationEmail(i: ConfirmationEmailInput): { html: strin
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table></td></tr></table>`;
 
   const summaryRows = [
-    kv(L.service, i.serviceName, { bold: true }), kv(L.ref, i.shortRef, { mono: true }), kv(L.duration, i.durationText), kv(L.start, start),
+    kv(L.service, i.serviceName, { bold: true }), ...(i.addressTypeLabel ? [kv(L.type, i.addressTypeLabel)] : []), kv(L.ref, i.shortRef, { mono: true }), kv(L.duration, i.durationText), kv(L.start, start),
     rule, kv(L.holder, i.representativeName), kv(L.taxCode, i.representativeTaxCode, { mono: true }), kv(L.email, i.email), kv(L.phone, i.phone),
     ...(i.companyPec ? [kv("PEC", i.companyPec)] : []), ...(i.companySdi ? [kv("SDI", i.companySdi, { mono: true })] : []),
     ...(i.parentCompany ? [rule, kv(it ? "Società capofila" : "Main company", i.parentCompany)] : []),
