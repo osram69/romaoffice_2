@@ -100,6 +100,8 @@ SMTP_PORT=465
 SMTP_USER=REPLACE
 SMTP_PASS=REPLACE
 GOOGLE_MAPS_API_KEY=OPTIONAL_REPLACE
+ANTHROPIC_API_KEY=REPLACE
+CHAT_MODEL=claude-haiku-5-5
 ```
 
 ### Staff dashboards
@@ -107,6 +109,16 @@ GOOGLE_MAPS_API_KEY=OPTIONAL_REPLACE
 `/gestione-tariffe-x9k2m7` (pricing, admin only) and `/gestione-domiciliazioni-x9k2m7` (domiciliazioni manager, admin + operatore) share one login at `/gestione-tariffe-x9k2m7/login`, backed by the `staff_users`/`staff_sessions` tables — not an env var. Seed accounts with `npx tsx scripts/seed-staff-users.ts` (prints temporary passwords once; there is no self-service password change yet, so rotate them by re-running a targeted update). Neither dashboard is linked from the public site.
 
 Generate `AUTH_SECRET` with `openssl rand -hex 32` — it must be at least 32 characters or every authenticated/rate-limited request (including `/api/domiciliation-request`) fails closed with a 503. Never prefix server secrets with `NEXT_PUBLIC_`. Rotate any accidentally exposed secret immediately.
+
+### Site chat assistant (concierge)
+
+A floating chat (`src/components/Concierge.tsx`, mounted in `src/app/layout.tsx` above the WhatsApp button) answers visitors' questions about the services through `POST /api/chat`, using the Anthropic API (`@anthropic-ai/sdk`).
+
+- **Variables**: `ANTHROPIC_API_KEY` (server only; without it `/api/chat` answers 503 and the widget shows the phone/WhatsApp contact, the site keeps working) and optional `CHAT_MODEL` (default `claude-haiku-5-5`). Set a monthly spending limit in the Anthropic console.
+- **What it knows**: only `src/lib/concierge-knowledge.ts`, built from the same sources as the public pages (`site.ts`, `guides-it.ts`, `address-detail-copy.ts`, `ServiceExtras.tsx`, `RoomsRates.tsx`). **Prices are never written there**: they are read from the catalogue (`getCatalog()`, cached 5 minutes), so they follow "Tariffe e Offerte". If the catalogue cannot be read the assistant quotes no figures. The Q&A copied from `AddressServices.tsx` and `PricingOffers.tsx` (`PAGE_FAQ`) has to be kept in step by hand.
+- **Limits** (`src/lib/concierge-limit.ts`, in memory because Hostinger runs one Node process; reset on restart): 20 requests/minute and 100/day per IP, 1500/day overall. The IP is the last `X-Forwarded-For` entry. After the first deploy check that different visitors really get different addresses.
+- **Privacy**: visitors' messages are not stored or logged (one log line per answer with token counts only). Messages are sent to Anthropic, so the privacy notice must mention it.
+- **Tests**: `npx tsx --test tests/concierge-*.test.ts` and `npx playwright test concierge.spec.ts` (open the dev server as `http://localhost:3000`: through `127.0.0.1` the page did not hydrate in my run).
 
 ### Mail scanning (eSCL) on the domiciliazioni dashboard
 

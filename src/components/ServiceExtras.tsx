@@ -11,7 +11,7 @@ import { RoomsRates, roomsContent } from "./RoomsRates";
 type Extra = { heading: string; paragraphs: string[]; faq: [string, string][]; related: [string, string][] };
 const ADDRESS_IT = "Via Venti Settembre 118, 00187 Roma";
 
-const extras: Record<string, Record<Lang, Extra>> = {
+export const extras: Record<string, Record<Lang, Extra>> = {
   "uffici-arredati.html": {
     it: {
       heading: "Uffici arredati nel centro di Roma, pronti da usare",

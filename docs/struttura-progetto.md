@@ -61,6 +61,7 @@ romaoffice_2/
 | Endpoint | Scopo |
 |---|---|
 | `POST /api/contact` | Form di contatto generico |
+| `POST /api/chat` | Chat con l’assistente virtuale (IA), con limiti di richieste |
 | `POST /api/domiciliation-request` | Crea una richiesta di attivazione (ordine `pending`), ricalcola il prezzo lato server |
 | `POST /api/domiciliation-request/finalize` | Conferma la richiesta dopo OTP verificato, genera PDF, invia email |
 | `POST /api/send-otp` / `POST /api/verify-otp` | Invio e verifica del codice SMS per l'attivazione |

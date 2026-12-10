@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { CookieConsent, Footer, Header } from "@/components/SiteChrome";
 import { Analytics } from "@/components/Analytics";
 import { WhatsAppButton } from "@/components/WhatsAppButton";
+import { Concierge } from "@/components/Concierge";
 import { isDashboardPath } from "@/lib/dashboard-paths";
 import { alternateFor, BASE_URL, contact, hrefFor, pages, resolvePath } from "@/lib/site";
 import "./globals.css";
@@ -47,5 +48,5 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       { "@type": "ListItem", position: 2, name: pageTitle, item: `${BASE_URL}${hrefFor(key)}` },
     ],
   };
-  return <html lang={lang}><body><Analytics /><Header lang={lang} alternate={alternateFor(key)} />{children}<Footer lang={lang}/><CookieConsent lang={lang}/><WhatsAppButton lang={lang} />{website && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(website).replace(/</g, "\\u003c") }} />}{crumbs &&<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(crumbs).replace(/</g, "\\u003c") }} />}<script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(jsonLd).replace(/</g,"\\u003c")}} /></body></html>;
+  return <html lang={lang}><body><Analytics /><Header lang={lang} alternate={alternateFor(key)} />{children}<Footer lang={lang}/><CookieConsent lang={lang}/><WhatsAppButton lang={lang} /><Concierge lang={lang} />{website && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(website).replace(/</g, "\\u003c") }} />}{crumbs &&<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(crumbs).replace(/</g, "\\u003c") }} />}<script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(jsonLd).replace(/</g,"\\u003c")}} /></body></html>;
 }
