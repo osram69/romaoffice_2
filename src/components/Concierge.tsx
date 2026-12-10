@@ -14,7 +14,7 @@ type Msg = { role: "user" | "assistant"; content: string };
 const COPY = {
   it: {
     open: "Apri la chat con l’assistente virtuale", close: "Chiudi la chat", title: "Assistente virtuale", subtitle: "Roma Office Sharing",
-    welcome: "Ciao! Sono l’assistente virtuale di Roma Office Sharing, un’intelligenza artificiale. Posso aiutarti su domiciliazione sede legale e postale, uffici, sale e tariffe. Per attivazioni, pagamenti o questioni personali ti metto in contatto con una persona.",
+    welcome: "Ciao! Sono l’assistente virtuale del Roma Office Sharing, un’intelligenza artificiale. Posso aiutarti su domiciliazione sede legale e postale, uffici, sale e tariffe. Per attivazioni, pagamenti o questioni personali ti metto in contatto con una persona.",
     suggestions: ["Quanto costa la sede legale?", "Come si attiva la domiciliazione?", "Dove siete?"],
     placeholder: "Scrivi la tua domanda…", send: "Invia", you: "Tu", assistant: "Assistente", thinking: "L’assistente sta scrivendo…",
     human: "Parla con una persona", call: "Chiama", whatsapp: "WhatsApp",

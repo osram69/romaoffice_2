@@ -250,3 +250,18 @@ test("the office hours can never be picked by the customer, even if staff made t
   const plain = quote(selectable, { ...input, addressType: "local_unit" })!;
   assert.equal(plain.addonLines.filter(l => l.code === "legal_office_hours").length, 1);
 });
+
+// ---- the assistant knows the rules of the standard domiciliation contract ----------------------------------------
+test("the assistant knows the contract rules: SCIA, INPS/INAIL, catastrophe policy, signs, parcels, penalties", () => {
+  const text = knowledgeText();
+  const start = text.indexOf("Regole del contratto di domiciliazione"); assert.ok(start >= 0, "contract section missing");
+  const block = text.slice(start, start + 9000);
+  for (const word of [/SCIA/, /dati catastali/, /INPS/, /INAIL/, /polizza catastrofale/i, /L\. 213\/2023/, /D\.M\. 18\/2025/, /targhe/, /citofono/, /35 x 40 x 20/, /3 kg/, /5 aperture/, /Guardia di Finanza/, /antiriciclaggio/i, /preavviso/i, /Allegato 2/])
+    assert.match(block, word, String(word));
+  assert.match(block, /non è tenuto a stipulare/);
+  assert.match(block, /commercialista/);
+});
+
+test("the assistant may quote the fixed amounts of the standard contract, but only as contract conditions", () => {
+  assert.match(INSTRUCTIONS, /contratto standard/);
+});
