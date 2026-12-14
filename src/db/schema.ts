@@ -418,3 +418,10 @@ export const discountCodes = pgTable("discount_codes", {
   months: varchar("months", { length: 40 }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, t => [uniqueIndex("discount_codes_code_uq").on(t.code)]);
+
+/** Questions put to the site's virtual assistant and its replies (no IP, no visitor id), kept 12 months. See lib/chat-log.ts. */
+export const chatRequests = pgTable("chat_requests", {
+  id: serial("id").primaryKey(), createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  conversationId: varchar("conversation_id", { length: 64 }), lang: varchar("lang", { length: 2 }).notNull().default("it"),
+  page: varchar("page", { length: 200 }), question: text("question").notNull(), answer: text("answer").notNull(),
+}, t => [index("chat_requests_created_idx").on(t.createdAt), index("chat_requests_conversation_idx").on(t.conversationId)]);

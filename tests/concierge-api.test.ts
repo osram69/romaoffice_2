@@ -105,3 +105,35 @@ test("an empty model answer is reported as unavailable", async () => {
   const res = await post({ message: "ciao" });
   assert.equal(res.status, 503);
 });
+
+// ---- the log of what visitors ask ----------------------------------------------------------------------------------
+import { chatLogStore, resetChatPurgeThrottle } from "@/lib/chat-log";
+
+test("a answered question is recorded with its reply, conversation code and bare page path; nothing about the visitor's address", async () => {
+  reset(); resetChatPurgeThrottle(); stubAnthropic(okReply("Siamo in Via Venti Settembre 118."));
+  const rows: any[] = []; const real = { ...chatLogStore };
+  chatLogStore.insert = async row => { rows.push(row); }; chatLogStore.purge = async () => {};
+  try {
+    const res = await post({ message: "Dove siete?", lang: "it", conversationId: "3f2b8c1e-aaaa-4bbb-8ccc-0123456789ab", page: "/tariffe.html?utm=x" }, { "x-forwarded-for": "203.0.113.77" });
+    assert.equal(res.status, 200);
+    assert.equal(rows.length, 1);
+    assert.deepEqual(rows[0], { conversationId: "3f2b8c1e-aaaa-4bbb-8ccc-0123456789ab", lang: "it", page: "/tariffe.html", question: "Dove siete?", answer: "Siamo in Via Venti Settembre 118." });
+    assert.ok(!JSON.stringify(rows[0]).includes("203.0.113.77"), "the IP address is never stored");
+  } finally { Object.assign(chatLogStore, real); }
+});
+
+test("a database failure while recording does not change the reply; honeypot hits and failed answers are not recorded", async () => {
+  reset(); resetChatPurgeThrottle(); stubAnthropic(okReply("Ok."));
+  const real = { ...chatLogStore }; let inserts = 0;
+  chatLogStore.insert = async () => { inserts++; throw new Error("relation does not exist"); };
+  try {
+    const res = await post({ message: "Ciao", lang: "it" });
+    assert.deepEqual(await res.json(), { ok: true, reply: "Ok." });
+    assert.equal(inserts, 1);
+    inserts = 0;
+    await post({ message: "spam", lang: "it", website: "http://spam.example" });
+    reset(); stubAnthropic(() => new Response("{}", { status: 500 }));
+    assert.equal((await post({ message: "Ciao", lang: "it" })).status, 503);
+    assert.equal(inserts, 0);
+  } finally { Object.assign(chatLogStore, real); }
+});

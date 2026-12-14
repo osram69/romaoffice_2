@@ -6,10 +6,11 @@ import { INSTRUCTIONS, getLiveFacts, knowledgeText, langLine } from "@/lib/conci
 import { pageListForPrompt } from "@/lib/concierge-links";
 import { verifyRecaptcha } from "@/lib/recaptcha";
 import { logSafeError } from "@/lib/safe-log";
+import { recordChatRequest } from "@/lib/chat-log";
 
 // POST /api/chat — the site's AI concierge. The answer comes only from the knowledge base and the live catalogue
-// (see concierge-knowledge.ts). Nothing the visitor writes is stored or logged: the only trace of a request is one
-// line with token counts, to follow the spending.
+// (see concierge-knowledge.ts). Each answered question is kept with its reply in chat_requests (lib/chat-log.ts: no IP, no
+// visitor id, deleted after 12 months) to follow what visitors need; the server log only has one line with token counts.
 export const maxDuration = 30;
 
 const DEFAULT_MODEL = "claude-haiku-5-5";
@@ -23,6 +24,8 @@ const schema = z.object({
   lang: z.enum(["it", "en"]).default("it"),
   website: z.string().max(200).optional(), // honeypot: real visitors leave it empty
   recaptchaToken: z.string().max(4000).optional(),
+  conversationId: z.string().max(64).optional(), // random code made by the browser for this conversation (not an identifier of the person)
+  page: z.string().max(300).optional(), // path of the page the chat was opened on
 });
 
 function fail(error: string, status: number, headers?: HeadersInit) { return NextResponse.json({ ok: false, error }, { status, headers }); }
@@ -84,6 +87,7 @@ export async function POST(req: Request) {
     const reply = response.content.flatMap(block => (block.type === "text" ? [block.text] : [])).join("\n").trim();
     if (!reply) return fail("unavailable", 503);
     const u = response.usage;
+    await recordChatRequest({ conversationId: body.conversationId, page: body.page, lang: body.lang, question: body.message, answer: reply });
     console.info(`Chat reply: in=${u.input_tokens} out=${u.output_tokens} cache_read=${u.cache_read_input_tokens ?? 0} cache_write=${u.cache_creation_input_tokens ?? 0}`);
     return NextResponse.json({ ok: true, reply });
   } catch (error) {

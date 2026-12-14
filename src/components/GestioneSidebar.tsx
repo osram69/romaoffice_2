@@ -10,7 +10,7 @@ import { ToastHost } from "./Toaster";
 
 export function GestioneSidebar({ role, active, username, tabs, newDomiciliazioneAction, capofile }: {
   capofile?: CapofilaOption[];
-  role: StaffRole; active: "tariffe" | "domiciliazioni" | "configurazione" | "ordini" | "password" | "contabilita" | "utenti"; username: string;
+  role: StaffRole; active: "tariffe" | "domiciliazioni" | "configurazione" | "ordini" | "password" | "contabilita" | "utenti" | "assistente"; username: string;
   tabs: { stato: number; label: string; count: number }[];
   newDomiciliazioneAction?: (formData: FormData) => void;
 }) {
@@ -64,6 +64,9 @@ export function GestioneSidebar({ role, active, username, tabs, newDomiciliazion
               </li>
               <li className={`sidebar-sub${active === "contabilita" ? " active" : ""}`}>
                 <Link href="/gestione-contabilita-x9k2m7" onClick={() => setOpen(false)}>Contabilità</Link>
+              </li>
+              <li className={`sidebar-sub${active === "assistente" ? " active" : ""}`}>
+                <Link href="/gestione-assistente-x9k2m7" onClick={() => setOpen(false)}>Richieste assistente</Link>
               </li>
               <li className={`sidebar-sub${active === "utenti" ? " active" : ""}`}>
                 <Link href="/gestione-utenti-x9k2m7" onClick={() => setOpen(false)}>Utenti e password</Link>

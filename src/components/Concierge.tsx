@@ -77,6 +77,7 @@ export function Concierge({ lang }: { lang: Lang }) {
   const honeypotRef = useRef<HTMLInputElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const firstMessageSent = useRef(false);
+  const conversationId = useRef(""); // random code for this conversation only, to group the questions in the staff's list
 
   useEffect(() => { const timer = setTimeout(() => setVisible(true), 400); return () => clearTimeout(timer); }, []);
 
@@ -109,12 +110,13 @@ export function Concierge({ lang }: { lang: Lang }) {
     setError(null);
     setLoading(true);
     if (!firstMessageSent.current) { firstMessageSent.current = true; track("concierge_first_message", { lang }); }
+    if (!conversationId.current) conversationId.current = typeof crypto.randomUUID === "function" ? crypto.randomUUID() : `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
     const restore = (message: string) => { setMessages(m => m.slice(0, -1)); setInput(text); setError(message); };
     try {
       const recaptchaToken = await getRecaptchaToken("chat");
       const res = await fetch("/api/chat", {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(30000),
-        body: JSON.stringify({ message: text, history, lang, website: honeypotRef.current?.value ?? "", recaptchaToken }),
+        body: JSON.stringify({ message: text, history, lang, website: honeypotRef.current?.value ?? "", recaptchaToken, conversationId: conversationId.current, page: window.location.pathname }),
       });
       if (res.status === 429) return restore(t.errors.rate);
       if (res.status === 403) return restore(t.errors.recaptcha);
