@@ -39,6 +39,9 @@ export function ScadenzaEmailPanel({ id, initialPrezzoRinnovo, initialInviata }:
   const [discountReason, setDiscountReason] = useState("");
   const [staleDraft, setStaleDraft] = useState(false);
   const [includeSconto, setIncludeSconto] = useState(false);
+  // Legal-address companies with a PEC on file: staff can choose ordinary mail instead (off by default).
+  const [canChooseMail, setCanChooseMail] = useState(false);
+  const [ordinaria, setOrdinaria] = useState(false);
   const [availableMonths, setAvailableMonths] = useState<number[]>([]);
   const [selectedMonths, setSelectedMonths] = useState<number[]>([]);
   const [status, setStatus] = useState<{ text: string; color: string } | null>(null);
@@ -92,6 +95,8 @@ export function ScadenzaEmailPanel({ id, initialPrezzoRinnovo, initialInviata }:
     setDiscountReason(draft.discountReason ?? "");
     setStaleDraft(Boolean(draft.staleDraft));
     if (draft.scontoDefault !== undefined) setIncludeSconto(draft.scontoDefault);
+    setCanChooseMail(!draft.postale && Boolean(draft.hasPec));
+    setOrdinaria(false);
     setAvailableMonths(draft.availableMonths ?? []);
     setSelectedMonths(draft.defaultMonths ?? []);
     setEditorContent(draft.html || "");
@@ -146,13 +151,14 @@ export function ScadenzaEmailPanel({ id, initialPrezzoRinnovo, initialInviata }:
     const html = getEditorContent().replace(PREZZO_SPAN_UNWRAP, "$1");
     if (!html.trim()) { setStatus({ text: "Testo email vuoto", color: "red" }); return; }
     if (html.includes("[PREZZO]")) { setStatus({ text: "Inserisci il prezzo di rinnovo prima di inviare", color: "red" }); return; }
-    if (!confirm("Inviare questa email di scadenza? Verrà inviata via PEC se presente, altrimenti via email ordinaria.")) return;
+    if (!confirm(`Inviare questa email di scadenza? ${canChooseMail && ordinaria ? "Verrà inviata per posta ordinaria, non via PEC." : "Verrà inviata via PEC se presente, altrimenti via email ordinaria."}`)) return;
     setSending(true);
     setStatus({ text: "Invio in corso...", color: "#555" });
     const formData = new FormData();
     formData.set("id", String(id));
     formData.set("html", html);
     formData.set("prezzoRinnovo", prezzo);
+    if (canChooseMail && ordinaria) formData.set("ordinaria", "1");
     const result = await inviaScadenzaAction(formData);
     setSending(false);
     if (result.success) setAlreadySent(true);
@@ -177,6 +183,12 @@ export function ScadenzaEmailPanel({ id, initialPrezzoRinnovo, initialInviata }:
           <input type="checkbox" checked={includeSconto} disabled={busy} onChange={e => toggleSconto(e.target.checked)} />
           Sconto non più applicabile
         </label>
+        {canChooseMail && (
+          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: "#232f3e", height: 34 }} title="Normalmente la email di scadenza parte via PEC: spunta per inviarla all'indirizzo di posta ordinaria">
+            <input type="checkbox" checked={ordinaria} disabled={busy || sending} onChange={e => setOrdinaria(e.target.checked)} />
+            Invia per posta ordinaria (non via PEC)
+          </label>
+        )}
       </div>
 
       {discountReason && (

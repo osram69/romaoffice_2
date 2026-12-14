@@ -265,3 +265,16 @@ test("the assistant knows the contract rules: SCIA, INPS/INAIL, catastrophe poli
 test("the assistant may quote the fixed amounts of the standard contract, but only as contract conditions", () => {
   assert.match(INSTRUCTIONS, /contratto standard/);
 });
+
+test("the confirmation email repeats the address-type notices (rooms, refund, INPS) and escapes them", () => {
+  const notices = addressTypeNotices("local_unit", "it", "25,00 €");
+  const mail = buildConfirmationEmail({
+    lang: "it", postal: false, serviceName: "Domiciliazione Sede Legale / Unità Locale", addressTypeLabel: "Unità locale", addressNotices: [...notices, "<b>x</b>"], shortRef: "REF", durationText: "12 mesi", startDate: "2026-12-20",
+    representativeName: "Mario Rossi", representativeTaxCode: "RSSMRA85T10A562S", email: "mario@example.com", phone: "+393331234567",
+    addonLines: [], net: "675,00 €", vat: "148,50 €", vatPercent: "22%", total: "823,50 €", paymentMethod: "stripe", paymentLabel: "Stripe", account: null, areaUrl: "https://www.romaofficesharing.it/area-clienti.html",
+  });
+  for (const n of notices) { assert.ok(mail.text.includes(n), n); assert.ok(mail.html.includes(n.replace(/’/g, "’")), n); }
+  assert.ok(mail.html.includes("&lt;b&gt;x&lt;/b&gt;") && !mail.html.includes("<b>x</b>"));
+  const plain = buildConfirmationEmail({ ...(JSON.parse("{}")), lang: "it", postal: false, serviceName: "S", shortRef: "R", durationText: "1", startDate: "2026-12-20", representativeName: "M", representativeTaxCode: "X", email: "a@b.it", phone: "1", addonLines: [], net: "1", vat: "1", vatPercent: "22%", total: "1", paymentMethod: "stripe", paymentLabel: "Stripe", account: null, areaUrl: "https://x" });
+  assert.doesNotMatch(plain.text, /INPS/);
+});

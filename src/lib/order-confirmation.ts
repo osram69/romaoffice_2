@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { orders } from "@/db/schema";
 import { adminEmail, sendMail } from "./mailer";
 import { bankTransfer, formatEur, copyFor } from "./pricing";
-import { addressTypeLabel } from "./address-type";
+import { OFFICE_HOURS_ADDON, addressTypeLabel, addressTypeNotices, normalizeAddressType } from "./address-type";
 import { buildRequestPdf, requestPdfFilename } from "./pdf";
 import { buildConfirmationEmail } from "./order-email";
 import { shortOrderRef } from "./order-ref";
@@ -25,6 +25,7 @@ export async function sendRequestConfirmation(order: OrderRow, data: RequestData
   const orderId = order.publicId; const { product, quote: priced } = snapshot; const lang = data.lang; const it = lang === "it";
   const shortRef = shortOrderRef(data.representativeTaxCode, order.createdAt, product.code);
   const copy = copyFor(product.code, lang);
+  const hours = priced.addonLines.find(line => line.code === OFFICE_HOURS_ADDON); // the price of one hour, for the local-unit notice
   const bank = bankTransfer(lang, product.code, data.companyName, shortRef, data.addressType);
   const bankDetails: BankDetails = { holder: bank.holder, iban: bank.iban, bic: bank.bic, bank: bank.bank, causale: bank.reason, amount: formatEur(priced.totalCents, lang) };
   const methods: Record<string, string> = { stripe: "Stripe", paypal: "PayPal", sumup: "SumUp", bank_transfer: it ? "Bonifico Bancario" : "Bank transfer", on_site: it ? "Contanti / Bancomat / Carta di credito (in sede)" : "Cash / debit card / credit card (on site)" };
@@ -40,10 +41,11 @@ export async function sendRequestConfirmation(order: OrderRow, data: RequestData
 
   // One layout (order-email.ts) for both copies: the customer's with the Area Clienti access, yours without it.
   const common = {
-    lang, postal: product.code === "postal", serviceName: copy.name, addressTypeLabel: product.code === "legal_unit" ? addressTypeLabel(data.addressType, lang) : undefined, shortRef, durationText: copy.months(data.months), startDate: data.startDate,
+    lang, postal: product.code === "postal", serviceName: copy.name, addressTypeLabel: product.code === "legal_unit" ? addressTypeLabel(data.addressType, lang) : undefined,
+    addressNotices: product.code === "legal_unit" ? addressTypeNotices(normalizeAddressType(data.addressType), lang, formatEur(hours?.monthlyCents ?? 0, lang)) : undefined, shortRef, durationText: copy.months(data.months), startDate: data.startDate,
     representativeName: data.representativeName, representativeTaxCode: data.representativeTaxCode, email: data.email, phone: data.phone,
     companyPec: data.companyPec, companySdi: data.companySdi,
-    addonLines: priced.addonLines.map(line => ({ label: `${it ? line.titleIt : line.titleEn} × ${line.quantity}`, amount: `${formatEur(line.totalCents, lang)} ${it ? "+ IVA" : "+ VAT"}` })),
+    addonLines: priced.addonLines.map(line => ({ label: `${it ? line.titleIt : line.titleEn} × ${line.quantity}${line.code === OFFICE_HOURS_ADDON ? (it ? " ore" : " hours") : ""}`, amount: `${formatEur(line.totalCents, lang)} ${it ? "+ IVA" : "+ VAT"}` })),
     net: formatEur(priced.netCents, lang), vat: formatEur(priced.vatCents, lang), vatPercent: `${product.vatBps / 100}%`, total: formatEur(priced.totalCents, lang),
     paymentMethod, paymentLabel: methods[paymentMethod] || paymentMethod,
     bank: paymentMethod === "bank_transfer" ? bankDetails : undefined,

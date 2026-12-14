@@ -85,12 +85,13 @@ function scontoClause(client: Pick<DomClient, "inizioDom">, includeSconto: boole
   return ` (lo sconto una-tantum attivazioni${year ? ` ${year}` : ""} non è più applicabile)`;
 }
 
-/** The postal reminder takes its offers from the postal service's own price table (Tariffe e Offerte > Domiciliazione Postale),
- * not from the legal-address renewal prices: list price and offer price of each active tier, in euros, shaped like the
- * renewal table so the same rows are rendered. Tiers without an offer, or all of them once the offer has expired, are left out. */
+/** The postal reminder takes its prices from the postal service's own price table (Tariffe e Offerte > Domiciliazione Postale),
+ * not from the legal-address renewal prices: the 6 and 12 month tiers, in euros, shaped like the renewal table so the same
+ * rows are rendered. A tier without an offer price, or any tier once the offer has expired, is still offered, at the list
+ * price only (prezzoOfferta null): staff always find both terms to tick. */
 export function postalRenewalPrices(tiers: { months: number; listCents: number; offerCents: number | null }[], offerActive: boolean): RinnovoPrezzo[] {
-  if (!offerActive) return [];
-  return tiers.filter(t => t.offerCents !== null).map(t => ({ mesi: t.months, prezzoPieno: t.listCents / 100, prezzoOfferta: (t.offerCents as number) / 100, notaMensile: null, updatedAt: new Date(0) }));
+  return tiers.filter(t => POSTALE_OFFER_MONTHS.includes(t.months)).sort((a, b) => a.months - b.months)
+    .map(t => ({ mesi: t.months, prezzoPieno: t.listCents / 100, prezzoOfferta: offerActive && t.offerCents !== null ? t.offerCents / 100 : null, notaMensile: null, updatedAt: new Date(0) }));
 }
 
 /** Renewal durations that actually have a usable price on file, in order — used both to render the
@@ -98,7 +99,8 @@ export function postalRenewalPrices(tiers: { months: number; listCents: number; 
 /** The postal service is only sold for 6 and 12 months: its reminder never offers the longer legal-address terms. */
 export const POSTALE_OFFER_MONTHS = [6, 12];
 export function scadenzaOfferMonths(prezzi: RinnovoPrezzo[], postale = false): number[] {
-  return prezzi.filter(p => p.prezzoPieno !== null && p.prezzoOfferta !== null && (!postale || POSTALE_OFFER_MONTHS.includes(p.mesi))).map(p => p.mesi).sort((a, b) => a - b);
+  // Legal address: only durations with both prices; postal: also those at the list price alone (no offer).
+  return prezzi.filter(p => p.prezzoPieno !== null && (postale ? POSTALE_OFFER_MONTHS.includes(p.mesi) : p.prezzoOfferta !== null)).map(p => p.mesi).sort((a, b) => a - b);
 }
 
 /** Which of those durations are on by default: only renewals *longer* than the client's current
@@ -109,13 +111,14 @@ export function scadenzaDefaultMonths(prezzi: RinnovoPrezzo[], currentMonths: nu
   return scadenzaOfferMonths(prezzi, postale).filter(m => currentMonths === null || m > currentMonths);
 }
 
-function offerteRows(prezzi: RinnovoPrezzo[], includeMonths: number[]): string {
+function offerteRows(prezzi: RinnovoPrezzo[], includeMonths: number[], postale = false): string {
   const rows = prezzi
-    .filter(p => p.prezzoPieno !== null && p.prezzoOfferta !== null)
+    .filter(p => p.prezzoPieno !== null && (postale || p.prezzoOfferta !== null))
     .filter(p => includeMonths.includes(p.mesi))
     .sort((a, b) => a.mesi - b.mesi);
   if (rows.length === 0) return "";
   return rows.map(p => {
+    if (p.prezzoOfferta === null) return `<p>${p.mesi} mesi &nbsp;&nbsp;&nbsp;&nbsp; <strong>€ ${fmtEuro(p.prezzoPieno)} + IVA</strong></p>`; // postal term without an offer
     const nota = p.notaMensile ? `, ${p.notaMensile}` : "";
     return `<p>${p.mesi} mesi &nbsp;&nbsp;&nbsp;&nbsp; <s>€ ${fmtEuro(p.prezzoPieno)} + IVA</s> &nbsp;&nbsp;&nbsp;&nbsp; <strong>€ ${fmtEuro(p.prezzoOfferta)} + IVA</strong> &nbsp;&nbsp;&nbsp; (Attuale offerta${nota})</p>`;
   }).join("\n");
@@ -137,7 +140,7 @@ export function buildScadenzaEmailHtml(client: DomClient, prezzi: RinnovoPrezzo[
   // Whatever the caller asks for, a postal reminder only ever lists the postal terms.
   const offerMonths = (includeMonths ?? scadenzaDefaultMonths(prezzi, months, postale)).filter(m => !postale || POSTALE_OFFER_MONTHS.includes(m));
   // No offer row selected -> no "Abbiamo altresì attive le seguenti offerte:" intro either.
-  const offerte = offerteRows(prezzi, offerMonths);
+  const offerte = offerteRows(prezzi, offerMonths, postale);
 
   return `<p>Buongiorno ${titleFor(personaDi(client))} ${cognomeDi(client)},</p>
 <p>con la presente volevamo informarLa che in data <strong>${fmtDateIT(client.scadenzaDom)}</strong>, scadrà il contratto di domiciliazione ${postale ? "postale" : "legale"} della società <strong>${client.ragioneSociale}</strong></p>
@@ -149,4 +152,16 @@ ${offerte}
 ` : ""}<p>Nel caso di conferma intento al rinnovo, provvederemo ad inviarle relativa fattura proforma per il pagamento, altrimenti La preghiamo di inviarci raccomandata/PEC con comunicazione di recesso.</p>
 <p>Restiamo in attesa di un cortese riscontro</p>
 <p>Cordiali saluti<br>Amministrazione Roma Office Sharing</p>`;
+}
+
+/** Who the expiry notice goes to. By default the company's PEC (its ordinary addresses in copy), or the first ordinary
+ * address when it has no PEC; staff can tick "ordinary mail" to skip the PEC. The office address is always in copy.
+ * null when there is nobody to send to. */
+export function scadenzaRecipients(client: { emailPec: string | null; emailPosta: string | null }, forceOrdinary: boolean): { channel: "pec" | "ordinaria"; to: string; cc: string[] } | null {
+  const pec = (client.emailPec ?? "").trim();
+  const ordinarie = (client.emailPosta ?? "").split(";").map(a => a.trim()).filter(Boolean);
+  const office = "info@romaofficesharing.it";
+  if (pec && !forceOrdinary) return { channel: "pec", to: pec, cc: [...ordinarie, office] };
+  if (!ordinarie.length) return null;
+  return { channel: "ordinaria", to: ordinarie[0], cc: [...ordinarie.slice(1), office] };
 }

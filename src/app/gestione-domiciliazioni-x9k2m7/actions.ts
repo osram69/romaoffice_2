@@ -6,7 +6,7 @@ import { domClients, domCustomerChallenges, domCustomerSessions, domMailScans, d
 import { requireOperational } from "@/lib/staff-guards";
 import { decryptBytes, readMailScanDecrypted, removeEncrypted, removeMailScanEncrypted, saveEncrypted, type DocType, DOC_TYPES } from "@/lib/dom-archive";
 import { PRESENZA_FILE_BITS, cleanText, isPostale } from "@/lib/dom-status";
-import { buildScadenzaEmailHtml, contractMonths, personalGreeting, defaultScontoApplicabile, postalRenewalPrices, scadenzaDefaultMonths, scadenzaEmailSubject, scadenzaOfferMonths } from "@/lib/dom-scadenza-email";
+import { buildScadenzaEmailHtml, contractMonths, personalGreeting, defaultScontoApplicabile, postalRenewalPrices, scadenzaDefaultMonths, scadenzaEmailSubject, scadenzaOfferMonths, scadenzaRecipients } from "@/lib/dom-scadenza-email";
 import { buildRitiroEmailHtml, ritiroEmailSubject } from "@/lib/dom-ritiro-email";
 import { buildSospensioneEmailHtml, isPlausibleNoticeDate, noticeSentDay, romeDay, sospensioneEligibility, sospensioneEmailSubject } from "@/lib/dom-sospensione-email";
 import { adminEmail, sendDomMail, sendMail, type DomMailAccount } from "@/lib/mailer";
@@ -364,7 +364,7 @@ async function postalPrices() {
 // `includeSconto`, when given, overrides the automatic (contract-duration-based) default for the
 // "sconto attivazioni non più applicabile" disclaimer while regenerating; same for `includeMonths`
 // and which renewal-offer durations (6/12/24/36/48) get listed.
-export async function getScadenzaDraftAction(id: number, regenerate = false, includeSconto?: boolean, includeMonths?: number[]): Promise<{ success: boolean; message?: string; subject?: string; html?: string; prezzoRinnovo?: number | null; additionalDiscountBps?: number; discountReason?: string; staleDraft?: boolean; scontoDefault?: boolean; availableMonths?: number[]; defaultMonths?: number[] }> {
+export async function getScadenzaDraftAction(id: number, regenerate = false, includeSconto?: boolean, includeMonths?: number[]): Promise<{ success: boolean; message?: string; subject?: string; html?: string; prezzoRinnovo?: number | null; additionalDiscountBps?: number; discountReason?: string; staleDraft?: boolean; scontoDefault?: boolean; availableMonths?: number[]; defaultMonths?: number[]; postale?: boolean; hasPec?: boolean }> {
   "use server";
   await requireOperational(BASE_PATH);
   const [client] = await db.select().from(domClients).where(eq(domClients.id, id)).limit(1);
@@ -388,6 +388,9 @@ export async function getScadenzaDraftAction(id: number, regenerate = false, inc
     scontoDefault,
     availableMonths: scadenzaOfferMonths(prezzi, postale),
     defaultMonths,
+    postale,
+    // the "ordinary mail instead of PEC" choice only makes sense for a legal-address company that has a PEC on file
+    hasPec: Boolean(cleanText(client.emailPec)),
   };
 }
 
@@ -405,15 +408,13 @@ export async function inviaScadenzaAction(formData: FormData): Promise<{ success
   if (!client) return { success: false, message: "Domiciliazione non trovata" };
   if (!html.trim()) return { success: false, message: "Testo email vuoto" };
 
-  const pec = cleanText(client.emailPec);
-  const ordinarie = cleanText(client.emailPosta).split(";").map(s => s.trim()).filter(Boolean);
-  const usaPec = Boolean(pec);
-  const to = usaPec ? pec : ordinarie[0];
-  if (!to) return { success: false, message: "Nessun indirizzo email valido per questa società" };
-  const ccList = [...(usaPec ? ordinarie : ordinarie.slice(1)), "info@romaofficesharing.it"];
+  // Staff can tick "posta ordinaria" (legal-address companies only) to skip the PEC even when one is on file.
+  const forceOrdinary = formData.get("ordinaria") === "1" && !isPostale(client);
+  const recipients = scadenzaRecipients({ emailPec: cleanText(client.emailPec), emailPosta: cleanText(client.emailPosta) }, forceOrdinary);
+  if (!recipients) return { success: false, message: forceOrdinary ? "Nessun indirizzo di posta ordinaria per questa società" : "Nessun indirizzo email valido per questa società" };
 
-  const result = await sendDomMail(usaPec ? "pec" : "ordinaria", {
-    to, cc: ccList.join(","), subject: scadenzaEmailSubject(client),
+  const result = await sendDomMail(recipients.channel, {
+    to: recipients.to, cc: recipients.cc.join(","), subject: scadenzaEmailSubject(client),
     text: html.replace(/<[^>]+>/g, " "), html,
     // Replies must reach the office mailbox, not the PEC sender address (cubeng@pec.it) the message goes out from.
     replyTo: "info@romaofficesharing.it",

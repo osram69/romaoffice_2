@@ -143,7 +143,8 @@ export async function buildRequestPdf(opts: { data: RequestData; lang: Lang; sho
 
   writer.section(it ? "3. Contratto di domiciliazione" : "3. Registered office address agreement");
   writer.field(it ? "Servizio" : "Service", copy.name);
-  if (!postal) writer.field(it ? "Tipologia" : "Type", addressTypeLabel(addressType, lang));
+  // Only when it is not the usual registered office, so those requests read exactly as before.
+  if (!postal && addressType !== "registered_office") writer.field(it ? "Tipologia" : "Type", addressTypeLabel(addressType, lang));
   writer.field(it ? "Descrizione" : "Description", copy.description);
   writer.field(it ? "Durata" : "Duration", copy.months(data.months));
   writer.field(it ? "Data di inizio contratto" : "Contract start date", data.startDate);
@@ -166,7 +167,7 @@ export async function buildRequestPdf(opts: { data: RequestData; lang: Lang; sho
     if (priced.additionalDomiciliationDiscountCents) writer.row(it ? "Sconto domiciliazioni aggiuntive (10%)" : "Additional address service discount (10%)", `- ${formatEur(priced.additionalDomiciliationDiscountCents, lang)}`);
     if (priced.onlineDiscountCents) writer.row(it ? `Sconto una-tantum attivazione online (${product.onlineDiscountBps / 100}%)` : `One-off online activation discount (${product.onlineDiscountBps / 100}%)`, `- ${formatEur(priced.onlineDiscountCents, lang)}`);
     if (priced.discountCodeCents) writer.row(it ? `Codice sconto ${priced.discountCode} (${priced.discountCodeBps / 100}%)` : `Discount code ${priced.discountCode} (${priced.discountCodeBps / 100}%)`, `- ${formatEur(priced.discountCodeCents, lang)}`);
-    for (const line of priced.addonLines) writer.row(`${it ? line.titleIt : line.titleEn} x ${line.quantity}`, formatEur(line.totalCents, lang));
+    for (const line of priced.addonLines) writer.row(`${it ? line.titleIt : line.titleEn} x ${line.quantity}${line.code === OFFICE_HOURS_ADDON ? (it ? " ore" : " hours") : ""}`, formatEur(line.totalCents, lang));
     writer.row(it ? "Imponibile" : "Net amount", formatEur(priced.netCents, lang));
     writer.row(`${it ? "IVA" : "VAT"} ${product.vatBps / 100}%`, formatEur(priced.vatCents, lang));
     writer.rule();
@@ -200,7 +201,7 @@ export async function buildRequestPdf(opts: { data: RequestData; lang: Lang; sho
   writer.section(it ? "Allegato 1 — Servizi aggiuntivi richiesti" : "Annex 1 — Requested additional services");
   if (!priced.addonLines.length) writer.text(it ? "Nessun servizio opzionale a canone selezionato." : "No optional recurring services selected.");
   for (const line of priced.addonLines) writer.text(line.code === OFFICE_HOURS_ADDON
-    ? `${it ? line.titleIt : line.titleEn} x ${line.quantity} ${it ? "ore" : "hours"}: ${formatEur(line.monthlyCents, lang)}/${it ? "ora" : "hour"}. ${it ? "Totale (una tantum, non rimborsabile se non utilizzato)" : "Total (one-off, not refundable if unused)"}: ${formatEur(line.totalCents, lang)} ${it ? "+ IVA" : "+ VAT"}.`
+    ? `${it ? line.titleIt : line.titleEn} x ${line.quantity} ${it ? "ore, incluse in automatico per l’unità locale" : "hours, included automatically for the local unit"}: ${formatEur(line.monthlyCents, lang)}/${it ? "ora" : "hour"}. ${it ? "Totale (una tantum, non rimborsabile se non utilizzato)" : "Total (one-off, not refundable if unused)"}: ${formatEur(line.totalCents, lang)} ${it ? "+ IVA" : "+ VAT"}.`
     : `${it ? line.titleIt : line.titleEn} x ${line.quantity}: ${formatEur(line.monthlyCents, lang)}/${it ? "mese" : "month"}${line.annualCents ? ` + ${formatEur(line.annualCents, lang)}/${it ? "anno numero VoIP" : "year VoIP number"}` : ""}. ${it ? "Totale periodo" : "Period total"}: ${formatEur(line.totalCents, lang)} ${it ? "+ IVA" : "+ VAT"}.`);
   if (postal) writer.text(it ? "I costi a consumo, postali e di spedizione sono esclusi dal totale iniziale e si applicano solo ai servizi richiesti." : "Usage, postage and shipping charges are excluded from the initial total and apply only to requested services.");
   writer.section(it ? `Condizioni dell’offerta di ${shortServiceLabel(product.code, lang, addressType).toLowerCase()} accettate` : `Accepted ${shortServiceLabel(product.code, lang, addressType).toLowerCase()} offer terms`);

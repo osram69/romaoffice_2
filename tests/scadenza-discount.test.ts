@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { additionalDiscountNote, buildScadenzaEmailHtml, defaultScontoApplicabile, postalRenewalPrices, renewalFeeFor, scadenzaDefaultMonths, scadenzaEmailSubject, scadenzaOfferMonths } from "../src/lib/dom-scadenza-email";
+import { additionalDiscountNote, buildScadenzaEmailHtml, defaultScontoApplicabile, postalRenewalPrices, renewalFeeFor, scadenzaDefaultMonths, scadenzaEmailSubject, scadenzaOfferMonths, scadenzaRecipients } from "../src/lib/dom-scadenza-email";
 
 const client = { ragioneSociale: "ACME SRL", amministratore: "Mario Rossi", personaRif: null, scadenzaDom: "2027-03-31", inizioDom: "2026-03-31", prezzoRinnovo: 550 } as never;
 
@@ -55,5 +55,32 @@ test("postal offers come from the postal price table, not from the legal-address
   const html = buildScadenzaEmailHtml(postale, rows, false, [12]);
   assert.match(html, /12 mesi.*€ 300,00 \+ IVA.*€ 240,00 \+ IVA/);
   assert.doesNotMatch(html, /€ (1000|800),00/); // the legal-address table values used above
-  assert.equal(postalRenewalPrices([{ months: 12, listCents: 30000, offerCents: 24000 }], false).length, 0);
+  // An expired offer no longer removes the options: they are listed at the list price (see the next test).
+  assert.deepEqual(postalRenewalPrices([{ months: 12, listCents: 30000, offerCents: 24000 }], false).map(r => [r.mesi, r.prezzoOfferta]), [[12, null]]);
+});
+
+test("a postal reminder can always add the 6 and 12 month options, at the list price when there is no offer", () => {
+  const postale = { ...(client as object), tipologia: 1, inizioDom: "2026-03-31", scadenzaDom: "2026-09-30" } as never;
+  // 12 months has no offer price, and the 6-month offer has expired: both are still selectable.
+  const rows = postalRenewalPrices([{ months: 6, listCents: 18000, offerCents: 15000 }, { months: 12, listCents: 30000, offerCents: null }, { months: 3, listCents: 9000, offerCents: null }], false);
+  assert.deepEqual(rows.map(r => r.mesi), [6, 12], "only the two postal terms, whatever the offer state");
+  assert.equal(scadenzaOfferMonths(rows, true).join(), "6,12");
+  const html = buildScadenzaEmailHtml(postale, rows, false, [12]);
+  assert.match(html, /Abbiamo altresì attive le seguenti offerte:/);
+  assert.match(html, /<p>12 mesi[^<]*<strong>€ 300,00 \+ IVA<\/strong><\/p>/);
+  assert.doesNotMatch(html, /<s>|Attuale offerta/);
+  // with a valid offer the row is unchanged: list price struck through, offer price, "Attuale offerta"
+  const withOffer = buildScadenzaEmailHtml(postale, postalRenewalPrices([{ months: 12, listCents: 30000, offerCents: 24000 }], true), false, [12]);
+  assert.match(withOffer, /<s>€ 300,00 \+ IVA<\/s>.*<strong>€ 240,00 \+ IVA<\/strong>.*Attuale offerta/);
+  // the legal-address table never lists a row without an offer price
+  assert.equal(scadenzaOfferMonths([{ mesi: 12, prezzoPieno: 1000, prezzoOfferta: null, notaMensile: null, updatedAt: new Date() }] as never).length, 0);
+});
+
+test("who receives the expiry notice: PEC when the company has one, unless staff ticked ordinary mail", () => {
+  const withPec = { emailPec: "acme@pec.it", emailPosta: "a@acme.it; b@acme.it" };
+  assert.deepEqual(scadenzaRecipients(withPec, false), { channel: "pec", to: "acme@pec.it", cc: ["a@acme.it", "b@acme.it", "info@romaofficesharing.it"] });
+  assert.deepEqual(scadenzaRecipients(withPec, true), { channel: "ordinaria", to: "a@acme.it", cc: ["b@acme.it", "info@romaofficesharing.it"] });
+  assert.deepEqual(scadenzaRecipients({ emailPec: null, emailPosta: "a@acme.it" }, false), { channel: "ordinaria", to: "a@acme.it", cc: ["info@romaofficesharing.it"] });
+  assert.equal(scadenzaRecipients({ emailPec: "acme@pec.it", emailPosta: "" }, true), null, "ordinary mail ticked but no ordinary address: nothing to send to");
+  assert.equal(scadenzaRecipients({ emailPec: null, emailPosta: null }, false), null);
 });
