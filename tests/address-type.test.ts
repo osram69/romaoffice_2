@@ -278,3 +278,14 @@ test("the confirmation email repeats the address-type notices (rooms, refund, IN
   const plain = buildConfirmationEmail({ ...(JSON.parse("{}")), lang: "it", postal: false, serviceName: "S", shortRef: "R", durationText: "1", startDate: "2026-12-20", representativeName: "M", representativeTaxCode: "X", email: "a@b.it", phone: "1", addonLines: [], net: "1", vat: "1", vatPercent: "22%", total: "1", paymentMethod: "stripe", paymentLabel: "Stripe", account: null, areaUrl: "https://x" });
   assert.doesNotMatch(plain.text, /INPS/);
 });
+
+test("the assistant says a new company's contract must start on the incorporation date (or a few days before)", () => {
+  const text = knowledgeText();
+  const start = text.indexOf("Società ancora da costituire"); assert.ok(start >= 0, "section missing");
+  const block = text.slice(start, start + 2500);
+  assert.match(block, /visura/);
+  assert.match(block, /data di costituzione/);
+  assert.match(block, /decorrenza[^.]*(coincid|antecedente)|(coincid|antecedente)[^.]*decorrenza/);
+  assert.match(block, /pochi giorni/);
+  assert.match(block, /non (consigliare|suggerire)[^.]*(successiv|posticipa)/i); // never advise a later start to postpone payment
+});
