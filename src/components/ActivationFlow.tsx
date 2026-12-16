@@ -90,8 +90,9 @@ export function ActivationFlow({ lang, catalog: initialCatalog, initialService, 
     invalidDate: it ? "Inserisci una data valida (non nel passato, entro 24 mesi)" : "Enter a valid date (not in the past, within 24 months)",
     invalidTaxCode: it ? "Codice fiscale non valido." : "Invalid tax code.",
     companyPec: it ? "PEC della società" : "Company certified email (PEC)", companySdi: it ? "Codice SDI (fatturazione elettronica)" : "SDI code (e-invoicing)",
-    pecOrSdiHint: it ? "Indica almeno uno tra PEC e codice SDI. Se inserisci il codice SDI la PEC è facoltativa." : "Enter at least one of PEC and SDI code. If you enter the SDI code, the PEC is optional.",
-    pecOrSdiRequired: it ? "Inserisci la PEC oppure il codice SDI." : "Enter the PEC or the SDI code.",
+    pecHint: it ? "La PEC della società è obbligatoria: serve per le comunicazioni ufficiali e l’invio della corrispondenza (raccomandate, ecc.). Il codice SDI, facoltativo, serve solo per la fatturazione elettronica e non la sostituisce." : "The company PEC is required: it is used for official notices and for sending correspondence (registered mail, etc.). The SDI code, optional, is only for e-invoicing and does not replace it.",
+    pecOptionalHint: it ? "PEC e codice SDI sono facoltativi: se li hai, indicali (la PEC serve per le comunicazioni ufficiali e la corrispondenza)." : "PEC and SDI code are optional: if you have them, enter them (the PEC is used for official notices and correspondence).",
+    pecRequired: it ? "Inserisci la PEC della società." : "Enter the company PEC.",
     invalidPec: it ? "Indirizzo PEC non valido." : "Invalid PEC address.", invalidSdi: it ? "Il codice SDI è di 7 caratteri (lettere e numeri)." : "The SDI code has 7 characters (letters and digits).",
   };
 
@@ -168,14 +169,14 @@ export function ActivationFlow({ lang, catalog: initialCatalog, initialService, 
     if (!value.trim()) return postal ? t.required : "";
     return isValidTaxCode(value) ? "" : t.invalidTaxCode;
   }
-  // PEC or SDI: one of the two is mandatory for an existing company (postal is always an existing company); the SDI code makes the PEC optional.
+  // The PEC is mandatory for an existing company (postal is always an existing company): registered mail goes there. The SDI code is optional and only for e-invoicing.
   const isPec = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
   const isSdi = (v: string) => /^[A-Za-z0-9]{7}$/.test(v.trim());
-  function pecSdiErrors(pec: string, sdi: string) {
+  function pecSdiErrors(pec: string, sdi: string, pecRequired = true) {
     const out: Record<string, string> = {};
     if (pec.trim() && !isPec(pec)) out.companyPec = t.invalidPec;
     if (sdi.trim() && !isSdi(sdi)) out.companySdi = t.invalidSdi;
-    if (!out.companyPec && !out.companySdi && !isPec(pec) && !isSdi(sdi)) out.companyPec = t.pecOrSdiRequired;
+    if (pecRequired && !pec.trim()) out.companyPec = t.pecRequired;
     return out;
   }
   function setFieldError(key: string, message: string) { setErrors(prev => { if (!message) { if (!(key in prev)) return prev; const { [key]: _drop, ...rest } = prev; return rest; } return { ...prev, [key]: message }; }); }
@@ -191,7 +192,7 @@ export function ActivationFlow({ lang, catalog: initialCatalog, initialService, 
     const dateErr = validateStartDateField(form.startDate); if (dateErr) next.startDate = dateErr;
     const companyErr = validateCompanyNameField(form.companyName); if (companyErr) next.companyName = companyErr;
     const companyTaxCodeErr = validateCompanyTaxCodeField(form.companyTaxCode); if (companyTaxCodeErr) next.companyTaxCode = companyTaxCodeErr;
-    if (postal || form.companyExists) Object.assign(next, pecSdiErrors(form.companyPec, form.companySdi));
+    if (postal || form.companyExists) Object.assign(next, pecSdiErrors(form.companyPec, form.companySdi, !postal));
     if (!postal && form.additionalDomiciliation) {
       if (form.parentCompanyName.trim().length < 2) next.parentCompanyName = t.required;
       if (!form.parentContactSame && form.parentContactFirstName.trim().length < 2) next.parentContactFirstName = t.required;
@@ -316,10 +317,10 @@ export function ActivationFlow({ lang, catalog: initialCatalog, initialService, 
               </div>
               <label>{t.companyCountry}<input value={form.companyCountry} maxLength={60} onChange={e => setForm({ ...form, companyCountry: e.target.value })} autoComplete="country-name" /></label>
               <label>{t.companyRegister}<input value={form.companyRegister} onChange={e => setForm({ ...form, companyRegister: e.target.value })} /></label>
-              <p className="form-note">{t.pecOrSdiHint}</p>
+              <p className="form-note">{postal ? t.pecOptionalHint : t.pecHint}</p>
               <div className="form-grid">
-                <label>{t.companyPec}<input id="field-companyPec" type="email" value={form.companyPec} onChange={e => setForm({ ...form, companyPec: e.target.value })} onBlur={() => { const e2 = pecSdiErrors(form.companyPec, form.companySdi); setFieldError("companyPec", e2.companyPec ?? ""); setFieldError("companySdi", e2.companySdi ?? ""); }} {...aria("companyPec")} />{err("companyPec")}</label>
-                <label>{t.companySdi}<input id="field-companySdi" value={form.companySdi} maxLength={7} onChange={e => setForm({ ...form, companySdi: e.target.value.toUpperCase() })} onBlur={() => { const e2 = pecSdiErrors(form.companyPec, form.companySdi); setFieldError("companyPec", e2.companyPec ?? ""); setFieldError("companySdi", e2.companySdi ?? ""); }} {...aria("companySdi")} />{err("companySdi")}</label>
+                <label>{t.companyPec}<input id="field-companyPec" type="email" value={form.companyPec} onChange={e => setForm({ ...form, companyPec: e.target.value })} onBlur={() => { const e2 = pecSdiErrors(form.companyPec, form.companySdi, !postal); setFieldError("companyPec", e2.companyPec ?? ""); setFieldError("companySdi", e2.companySdi ?? ""); }} {...aria("companyPec")} />{err("companyPec")}</label>
+                <label>{t.companySdi}<input id="field-companySdi" value={form.companySdi} maxLength={7} onChange={e => setForm({ ...form, companySdi: e.target.value.toUpperCase() })} onBlur={() => { const e2 = pecSdiErrors(form.companyPec, form.companySdi, !postal); setFieldError("companyPec", e2.companyPec ?? ""); setFieldError("companySdi", e2.companySdi ?? ""); }} {...aria("companySdi")} />{err("companySdi")}</label>
               </div>
             </>}
           </fieldset>

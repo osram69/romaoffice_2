@@ -54,10 +54,10 @@ export const requestSchema = z.object({
   else if (v.addressType !== DEFAULT_ADDRESS_TYPE && !v.companyExists) ctx.addIssue({ code: "custom", path: ["addressType"], message: "address-type-needs-existing-company" });
   if (!v.termsAccepted) ctx.addIssue({ code: "custom", path: ["termsAccepted"], message: "terms-required" });
   if (v.service === "postal" && !isValidTaxCode(v.companyTaxCode)) ctx.addIssue({ code: "custom", path: ["companyTaxCode"], message: "invalid-tax-code" });
-  // An already-existing company must give a way to be invoiced/notified: a PEC or an SDI code (either one is enough; with an SDI code the PEC is optional).
+  // A legal-address company that already exists must give its PEC (the postal service can be bought by a private citizen without one): it is where registered mail and official notices are sent. The SDI code is only for e-invoicing and does not replace it.
   const pecOk = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.companyPec); const sdiOk = /^[A-Za-z0-9]{7}$/.test(v.companySdi);
-  if (v.service === "postal" || v.companyExists) {
-    if (!pecOk && !sdiOk) ctx.addIssue({ code: "custom", path: ["companyPec"], message: "pec-or-sdi-required" });
+  if (v.service !== "postal" && v.companyExists) {
+    if (!v.companyPec) ctx.addIssue({ code: "custom", path: ["companyPec"], message: "pec-required" }); // a malformed one is reported as invalid-pec below
   }
   if (v.companyPec && !pecOk) ctx.addIssue({ code: "custom", path: ["companyPec"], message: "invalid-pec" });
   if (v.companySdi && !sdiOk) ctx.addIssue({ code: "custom", path: ["companySdi"], message: "invalid-sdi" });
