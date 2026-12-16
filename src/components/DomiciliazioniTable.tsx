@@ -304,7 +304,7 @@ export function DomiciliazioniTable({ rows, stato, pendingScanIds, capofile = []
                 // "Invio Sospensione": shown for a legal-address domiciliation that is about to expire or has expired, and
                 // usable only once the expiry notice went out and the expiry date has passed (shown on red).
                 const sospensione = sospensioneEligibility(viewing);
-                const showSospensione = !isPostale(viewing) && (inScadenza || scadenzaRowClass(viewing) === "scad-red");
+                const showSospensione = !isPostale(viewing) && (inScadenza || ["scad-red", "scad-red-dark"].includes(scadenzaRowClass(viewing)));
                 return (
                   <div className="gestione-tabs" style={{ marginBottom: 14 }}>
                     <button type="button" className={`gestione-tab${schedaTab === "dati" ? " active" : ""}`} onClick={() => setSchedaTab("dati")}>Dati Società</button>

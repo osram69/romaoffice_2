@@ -45,10 +45,10 @@ export function presenzaFileLabels(presenzaFile: number): { key: DocType; label:
 }
 
 /** Mirrors the legacy scadenza coloring for the Attive/In Attivazione list (domiciliazioni.php,
- * main table row rendering): red if already past due, dark blue if the payment due date has
+ * main table row rendering): red if already past due (dark red once the suspension notice has been sent), dark blue if the payment due date has
  * also passed, yellow (dark yellow if the reminder email was already sent) within 20 days of
  * due, light blue if only the payment date is within 15 days. Checked in that priority order. */
-export function scadenzaRowClass(client: Pick<DomClient, "scadenzaDom" | "scadenzaPagamento" | "scadenzaInviata">): string {
+export function scadenzaRowClass(client: Pick<DomClient, "scadenzaDom" | "scadenzaPagamento" | "scadenzaInviata"> & { sospensioneInviataAt?: Date | string | null }): string {
   if (!client.scadenzaDom) return "";
   const dayMs = 86400000;
   const oggi = new Date(); oggi.setHours(0, 0, 0, 0);
@@ -56,7 +56,7 @@ export function scadenzaRowClass(client: Pick<DomClient, "scadenzaDom" | "scaden
   const scadPag = client.scadenzaPagamento ? new Date(client.scadenzaPagamento) : null;
   if (scadPag) scadPag.setHours(0, 0, 0, 0);
 
-  if (scadDom.getTime() < oggi.getTime()) return "scad-red";
+  if (scadDom.getTime() < oggi.getTime()) return client.sospensioneInviataAt ? "scad-red-dark" : "scad-red";
   if (scadPag && scadPag.getTime() < oggi.getTime()) return "scad-blu";
   // Whole calendar days, rounded: when the span crosses the end of daylight saving time (late
   // October) it is 1 hour longer than N*24h, which made "20 days away" read as 20.04 and miss the cut.

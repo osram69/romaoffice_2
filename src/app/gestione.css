@@ -77,6 +77,7 @@
 .gestione-scad-red { background: #ff7575 !important; color: #000 !important; font-weight: bold; }
 .gestione-scad-yellow { background: #ffff00 !important; color: #000 !important; font-weight: bold; }
 .dom-list-table .scad-red { background: #ff0000 !important; color: #000 !important; font-weight: bold; }
+.dom-list-table .scad-red-dark { background: #7a0000 !important; color: #fff !important; font-weight: bold; }
 .dom-list-table .scad-yellow { background: #ffff00 !important; color: #000 !important; font-weight: bold; }
 .dom-list-table .scad-yellow-dark { background: #e6b800 !important; color: #000 !important; font-weight: bold; }
 .dom-list-table .scad-azzurro { background: #add8e6 !important; color: #000 !important; font-weight: bold; }
