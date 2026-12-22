@@ -5,6 +5,7 @@ import { requireAdminUser } from "@/lib/staff-guards";
 import { GestioneShell } from "@/components/GestioneNav";
 import { formatEur } from "@/lib/pricing";
 import { shortOrderRef } from "@/lib/order-ref";
+import { orderCompany } from "@/lib/order-company";
 import { deleteOrderAction, resendConfirmationAction } from "./actions";
 import { DeleteIconButton } from "@/components/DeleteIconButton";
 import { FeedbackForm } from "@/components/FeedbackForm";
@@ -36,10 +37,10 @@ export default async function OrdiniPage({ searchParams }: { searchParams: Promi
       </form>
 
       <div style={{ overflowX: "auto" }}>
-        <table className="gestione-table">
+        <table className="gestione-table ordini-table">
           <thead>
             <tr>
-              <th>Pratica</th><th>Cliente</th><th>Email</th><th>Servizio</th><th>Importo</th><th>Pagamento</th><th>Stato</th>
+              <th>Pratica</th><th>Società</th><th>Cliente</th><th>Email</th><th>Servizio</th><th>Importo</th><th>Pagamento</th><th>Stato</th>
               <th>Email cliente</th><th>Email admin</th><th>Creato il</th><th></th>
             </tr>
           </thead>
@@ -47,13 +48,15 @@ export default async function OrdiniPage({ searchParams }: { searchParams: Promi
             {rows.map(order => {
               const data = order.formData as RequestData | null;
               const ref = data?.representativeTaxCode ? shortOrderRef(data.representativeTaxCode, order.createdAt, order.service as "legal_unit" | "postal") : order.publicId.slice(0, 8);
+              const company = orderCompany(data);
               return (
                 <tr key={order.publicId}>
                   <td>{ref}</td>
+                  <td className="ordini-company ordini-wrap">{company.name || "—"}{company.toBeIncorporated && <span className="ordini-new-company">da costituire</span>}</td>
                   <td>{data?.representativeName || "—"}</td>
-                  <td>{order.email}</td>
+                  <td className="ordini-wrap">{order.email}</td>
                   <td>{order.service === "postal" ? "Postale" : "Sede legale"}</td>
-                  <td>{formatEur(order.amountCents, "it")}</td>
+                  <td style={{ whiteSpace: "nowrap" }}>{formatEur(order.amountCents, "it")}</td>
                   <td>{order.paymentMethod || "—"}</td>
                   <td>{STATUS_LABELS[order.status] || order.status}</td>
                   <td>{order.requestEmailSentAt ? new Date(order.requestEmailSentAt).toLocaleString("it-IT") : "non inviata"}</td>
@@ -74,7 +77,7 @@ export default async function OrdiniPage({ searchParams }: { searchParams: Promi
                 </tr>
               );
             })}
-            {!rows.length && <tr><td colSpan={11} style={{ textAlign: "center", color: "#666" }}>Nessun ordine trovato.</td></tr>}
+            {!rows.length && <tr><td colSpan={12} style={{ textAlign: "center", color: "#666" }}>Nessun ordine trovato.</td></tr>}
           </tbody>
         </table>
       </div>

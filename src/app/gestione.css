@@ -61,6 +61,14 @@
 .gestione-table thead th { background: #232f3e; color: #ff7900; text-transform: uppercase; letter-spacing: .04em; font-size: 11px; text-align: left; padding: 10px 12px; white-space: nowrap; }
 .gestione-table tbody td { padding: 8px 12px; border-bottom: 1px solid #eee; vertical-align: middle; }
 .gestione-table tbody tr:hover { background: #f8f9fa; }
+/* Online orders: twelve columns, so smaller type and tighter cells to keep them all on screen. */
+.ordini-table { font-size: 11px; line-height: 1.3; }
+.ordini-table thead th { font-size: 9.5px; letter-spacing: 0; padding: 8px 5px; white-space: normal; }
+.ordini-table tbody td { padding: 6px 5px; }
+.ordini-table .ordini-wrap { overflow-wrap: anywhere; } /* long emails and company names */
+.ordini-table .ordini-company { font-weight: 700; min-width: 110px; }
+.ordini-table .ordini-new-company { display: block; font-weight: 400; font-size: 9.5px; color: #a15c00; }
+.ordini-table .gestione-btn { font-size: 10.5px; padding: 4px 7px; line-height: 1.2; }
 
 /* Dense Bootstrap-bordered look matching the legacy domiciliazioni list exactly. */
 .dom-list-table { border-collapse: collapse; table-layout: auto; font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif; }
