@@ -1,3 +1,4 @@
+import { startDateProblem } from "./start-date";
 import { z } from "zod";
 import { isValidTaxCode } from "./codice-fiscale";
 import { formatPersonName, splitPersonName } from "./person-name";
@@ -44,10 +45,8 @@ export const requestSchema = z.object({
   consent: z.literal(true), website: z.string().max(0).optional(),
 }).superRefine((v, ctx) => {
   if (fullName(v.representativeFirstName, v.representativeLastName, v.representativeName).length < 2) ctx.addIssue({ code: "custom", path: ["representativeName"], message: "name-required" });
-  const date = new Date(`${v.startDate}T12:00:00Z`); const now = new Date();
-  const today = now.toLocaleDateString("en-CA", { timeZone: "Europe/Rome" });
-  const max = new Date(now); max.setFullYear(max.getFullYear() + 2);
-  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== v.startDate || v.startDate < today || date > max) ctx.addIssue({ code: "custom", path: ["startDate"], message: "invalid-date" });
+  const startProblem = startDateProblem(v.startDate, { pastAllowed: v.service !== "postal" && v.companyExists, months: v.months });
+  if (startProblem) ctx.addIssue({ code: "custom", path: ["startDate"], message: startProblem === "expired" ? "start-date-expired" : "invalid-date" });
   if (v.service === "postal" && (![6, 12].includes(v.months) || v.newActivation)) ctx.addIssue({ code: "custom", path: ["months"], message: "postal-duration-invalid" });
   // Local unit and secondary office presuppose a registered office elsewhere: only for a company that already exists, and never for the postal service.
   if (v.addressType !== DEFAULT_ADDRESS_TYPE && v.service === "postal") ctx.addIssue({ code: "custom", path: ["addressType"], message: "address-type-invalid" });

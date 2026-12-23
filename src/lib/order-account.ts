@@ -1,3 +1,4 @@
+import { addMonths } from "./start-date";
 import { randomInt } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
@@ -22,13 +23,6 @@ export function generatePassword(): string {
   return chars.join("");
 }
 
-function addMonths(isoDate: string, months: number): string {
-  const d = new Date(`${isoDate}T12:00:00Z`);
-  const day = d.getUTCDate();
-  d.setUTCMonth(d.getUTCMonth() + months);
-  if (d.getUTCDate() < day) d.setUTCDate(0); // 31 Jan + 1 month → end of February
-  return d.toISOString().slice(0, 10);
-}
 
 /**
  * Online legal-address orders get their Area Clienti access straight away: a domiciliazione record is created
