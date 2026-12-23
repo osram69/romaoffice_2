@@ -1,4 +1,4 @@
-import { startDateProblem } from "./start-date";
+import { startDatePastMonths, startDateProblem } from "./start-date";
 import { z } from "zod";
 import { isValidTaxCode } from "./codice-fiscale";
 import { formatPersonName, splitPersonName } from "./person-name";
@@ -45,7 +45,7 @@ export const requestSchema = z.object({
   consent: z.literal(true), website: z.string().max(0).optional(),
 }).superRefine((v, ctx) => {
   if (fullName(v.representativeFirstName, v.representativeLastName, v.representativeName).length < 2) ctx.addIssue({ code: "custom", path: ["representativeName"], message: "name-required" });
-  const startProblem = startDateProblem(v.startDate, { pastAllowed: v.service !== "postal" && v.companyExists, months: v.months });
+  const startProblem = startDateProblem(v.startDate, { pastMonths: startDatePastMonths(v.service, v.companyExists), months: v.months });
   if (startProblem) ctx.addIssue({ code: "custom", path: ["startDate"], message: startProblem === "expired" ? "start-date-expired" : "invalid-date" });
   if (v.service === "postal" && (![6, 12].includes(v.months) || v.newActivation)) ctx.addIssue({ code: "custom", path: ["months"], message: "postal-duration-invalid" });
   // Local unit and secondary office presuppose a registered office elsewhere: only for a company that already exists, and never for the postal service.

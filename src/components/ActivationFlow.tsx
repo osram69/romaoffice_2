@@ -1,5 +1,5 @@
 "use client";
-import { startDateMin, startDateProblem } from "@/lib/start-date";
+import { startDateMin, startDatePastMonths, startDateProblem } from "@/lib/start-date";
 import Link from "next/link";
 import { BadgePercent, Check, CheckCircle2, LoaderCircle, RefreshCw, ShieldCheck, Tag } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -89,6 +89,8 @@ export function ActivationFlow({ lang, catalog: initialCatalog, initialService, 
     invalidEmail: it ? "Inserisci un indirizzo email valido" : "Enter a valid email address",
     invalidPhone: it ? "Inserisci un cellulare valido con prefisso internazionale, ad esempio +39." : "Enter a valid mobile number with an international prefix, for example +39.",
     invalidDatePast: it ? "Inserisci una data valida (non oltre 48 mesi fa, entro 24 mesi in avanti)" : "Enter a valid date (no more than 48 months ago, within 24 months ahead)",
+    invalidDateMonth: it ? "Inserisci una data valida (non oltre 1 mese fa, entro 24 mesi in avanti)" : "Enter a valid date (no more than 1 month ago, within 24 months ahead)",
+    monthStartHint: it ? "Atto costitutivo già firmato? Puoi indicare la sua data, fino a 1 mese fa." : "Deed of incorporation already signed? You may enter its date, up to 1 month ago.",
     startDateExpired: it ? "Non è possibile scegliere un contratto più corto del periodo che deve coprire (dalla data di inizio a oggi): scegli una durata maggiore." : "You cannot choose a contract shorter than the period it has to cover (from the start date to today): choose a longer duration.",
     pastStartHint: it ? "Società già costituita: puoi indicare una data passata (fino a 48 mesi), per esempio la data di costituzione. La durata del contratto decorre da quella data." : "Incorporated company: you may enter a past date (up to 48 months), e.g. the incorporation date. The contract duration runs from that date.",
     invalidDate: it ? "Inserisci una data valida (non nel passato, entro 24 mesi)" : "Enter a valid date (not in the past, within 24 months)",
@@ -158,14 +160,14 @@ export function ActivationFlow({ lang, catalog: initialCatalog, initialService, 
   function validateNamePart(value: string) { return value.trim().length < 2 ? t.required : ""; }
   function validateEmailField(value: string) { return /^\S+@\S+\.\S+$/.test(value) ? "" : t.invalidEmail; }
   function validatePhoneField(value: string) { return /^\+[1-9]\d{7,14}$/.test(value.trim().replace(/^00/, "+").replace(/[\s.()\/-]/g, "")) ? "" : t.invalidPhone; }
-  // An incorporated company (legal address) may backdate the start to its incorporation, up to 48 months.
-  const pastStartAllowed = !postal && form.companyExists;
+  // Legal address: backdating to the incorporation, 48 months (incorporated) or 1 month (not yet).
+  const pastMonths = startDatePastMonths(postal ? "postal" : "legal_unit", form.companyExists);
   function validateStartDateField(value: string) {
-    const problem = startDateProblem(value, { pastAllowed: pastStartAllowed, months: form.months });
-    return problem === "expired" ? t.startDateExpired : problem ? (pastStartAllowed ? t.invalidDatePast : t.invalidDate) : "";
+    const problem = startDateProblem(value, { pastMonths, months: form.months });
+    return problem === "expired" ? t.startDateExpired : problem ? (pastMonths === 48 ? t.invalidDatePast : pastMonths ? t.invalidDateMonth : t.invalidDate) : "";
   }
   // Shown as soon as the date or the duration changes, not only on leaving the field.
-  const tooShort = startDateProblem(form.startDate, { pastAllowed: pastStartAllowed, months: form.months }) === "expired";
+  const tooShort = startDateProblem(form.startDate, { pastMonths, months: form.months }) === "expired";
   function validateCompanyNameField(value: string) { return value.trim().length < 2 ? t.required : ""; }
   function validateTaxCodeField(value: string) { return isValidTaxCode(value) ? "" : t.invalidTaxCode; }
   // The company's own tax code is mandatory for postal (always an already-existing entity) so we
@@ -353,7 +355,7 @@ export function ActivationFlow({ lang, catalog: initialCatalog, initialService, 
               {product.tiers.map(tier => <option key={tier.months} value={tier.months}>{copy.months(tier.months)} — {formatEur(offerActive(product) ? (tier.offerCents ?? tier.listCents) : tier.listCents, lang)} {it ? "+ IVA" : "+ VAT"}</option>)}
             </select></label>
             {!postal && (product.smart3x24Active || product.smart6x24Active) && <div className="smart-start-note form-note">{it ? "Cerchi il contratto Smart-Start (3+24 o 6+24)? Ha una struttura a due tranche non gestibile dal pagamento automatico: richiedilo qui o per telefono." : "Looking for the Smart-Start agreement (3+24 or 6+24)? It has a two-instalment structure the automatic checkout can't handle: request it here or by phone."} <ManualRequestModal product={product} lang={lang} linkStyle /></div>}
-            <label>{t.startDate}*<input type="date" value={form.startDate} min={startDateMin(pastStartAllowed)} onChange={e => setForm({ ...form, startDate: e.target.value })} onBlur={e => setFieldError("startDate", validateStartDateField(e.target.value))} {...aria("startDate")} {...(tooShort ? { "aria-invalid": true, "aria-describedby": "err-startDate" } : {})} />{pastStartAllowed && <span className="form-note">{t.pastStartHint}</span>}{tooShort ? <span id="err-startDate" className="field-error" role="alert">{t.startDateExpired}</span> : errors.startDate !== t.startDateExpired && err("startDate")}</label>
+            <label>{t.startDate}*<input type="date" value={form.startDate} min={startDateMin(pastMonths)} onChange={e => setForm({ ...form, startDate: e.target.value })} onBlur={e => setFieldError("startDate", validateStartDateField(e.target.value))} {...aria("startDate")} {...(tooShort ? { "aria-invalid": true, "aria-describedby": "err-startDate" } : {})} />{pastMonths > 0 && <span className="form-note">{pastMonths === 48 ? t.pastStartHint : t.monthStartHint}</span>}{tooShort ? <span id="err-startDate" className="field-error" role="alert">{t.startDateExpired}</span> : errors.startDate !== t.startDateExpired && err("startDate")}</label>
             {!postal && product.newActivationDiscountEnabled && product.tiers.some(x => x.newActivation) && <label className="check-label"><input type="checkbox" checked={form.newActivation} onChange={e => setForm({ ...form, newActivation: e.target.checked })} /> <span>{t.newActivation}</span></label>}
             {!postal && product.additionalDiscountEnabled && product.tiers.some(x => x.additionalDomiciliation) && <label className="check-label"><input type="checkbox" checked={form.additionalDomiciliation} onChange={e => setForm({ ...form, additionalDomiciliation: e.target.checked })} /> <span>{t.additional}</span></label>}
             {!postal && product.additionalDiscountEnabled && form.additionalDomiciliation && <div className="parent-company-box">
