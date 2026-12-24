@@ -1,3 +1,4 @@
+import { parentNotice } from "./parent-company";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { orders } from "@/db/schema";
@@ -53,11 +54,7 @@ export async function sendRequestConfirmation(order: OrderRow, data: RequestData
   };
   // "Domiciliazione aggiuntiva": both copies name the capofila; the admin copy also says how the check went.
   const parent = snapshot.parentCheck;
-  const adminNotice = !parent ? undefined : parent.status === "verified"
-    ? { tone: "ok" as const, title: "Domiciliazione aggiuntiva — capofila verificata", lines: [`Capofila dichiarata: ${parent.declaredName}; referente: ${parent.declaredContact}.`, `Corrisponde a «${parent.capofilaName}» (nome, referente e contatti dell'acquirente coincidono con l'anagrafica).`] }
-    : parent.reason === "first-name-differs"
-      ? { tone: "warn" as const, title: "ATTENZIONE — domiciliazione aggiuntiva DA VERIFICARE", lines: [`Capofila dichiarata: ${parent.declaredName}; referente: ${parent.declaredContact}.`, `Il COGNOME del referente coincide con quello di «${parent.capofilaName}» ma il NOME no: potrebbe essere un'altra persona (parente, collega) o qualcuno che ha letto il registro imprese. Controlla prima di concedere lo sconto.`] }
-      : { tone: "warn" as const, title: "ATTENZIONE — domiciliazione aggiuntiva da verificare", lines: [`Capofila dichiarata: ${parent.declaredName}; referente: ${parent.declaredContact}.`, `Nome e referente coincidono con «${parent.capofilaName}», ma l'email e il telefono dell'acquirente NON risultano in anagrafica: controlla che il richiedente sia davvero il referente prima di concedere lo sconto (le informazioni su società e amministratore sono pubbliche nel registro imprese).`] };
+  const adminNotice = parent ? parentNotice(parent) : undefined;
   const parentCompany = data.additionalDomiciliation && data.parentCompanyName ? data.parentCompanyName : undefined;
   const customerMail = buildConfirmationEmail({ ...common, parentCompany, account });
   const adminMail = buildConfirmationEmail({ ...common, parentCompany, adminNotice, account: null });

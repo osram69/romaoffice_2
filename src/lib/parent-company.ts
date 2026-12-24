@@ -14,8 +14,9 @@ export type ParentCheck = {
   declaredContact: string;
   capofilaId?: number;
   capofilaName?: string;
-  /** to-check only: the surname of the declared referente matches the one on file but the first name does not. */
-  reason?: "first-name-differs";
+  /** to-check only. "first-name-differs": the surname of the declared referente matches the one on file but the first
+   * name does not. "no-admin-on-file": the record has no administrator, so only the company name could be checked. */
+  reason?: "first-name-differs" | "no-admin-on-file";
 };
 
 export type ParentCandidate = {
@@ -88,6 +89,8 @@ export function personMatch(person: string, claim: Pick<ParentClaim, "contactNam
   return first.every(token => tokens.includes(token)) ? "full" : "surname";
 }
 
+const rank = { full: 2, surname: 1, "name-only": 0 };
+
 /** Pure decision, given the active companies: see ParentCheck. */
 export function evaluateParent(claim: ParentClaim, candidates: ParentCandidate[]): ParentCheck {
   const base = { declaredName: claim.companyName.trim(), declaredContact: claim.contactName.trim() };
@@ -96,13 +99,39 @@ export function evaluateParent(claim: ParentClaim, candidates: ParentCandidate[]
     .filter(m => m.score >= NAME_THRESHOLD)
     .flatMap(m => {
       const levels = [m.candidate.amministratore, m.candidate.personaRif].map(person => (person ? personMatch(person, claim) : null));
-      const level = levels.includes("full") ? ("full" as const) : levels.includes("surname") ? ("surname" as const) : null;
+      // No administrator recorded: there is nothing to compare the referente with, so the name is enough (flagged).
+      const level = levels.includes("full") ? ("full" as const) : levels.includes("surname") ? ("surname" as const) : !m.candidate.amministratore?.trim() ? ("name-only" as const) : null;
       return level ? [{ ...m, level }] : [];
     })
-    .sort((x, y) => Number(y.level === "full") - Number(x.level === "full") || Number(contactMatches(y.candidate, claim)) - Number(contactMatches(x.candidate, claim)) || y.score - x.score);
+    .sort((x, y) => rank[y.level] - rank[x.level] || Number(contactMatches(y.candidate, claim)) - Number(contactMatches(x.candidate, claim)) || y.score - x.score);
   const best = matches[0];
   if (!best) return { status: "rejected", ...base };
   const found = { capofilaId: best.candidate.id, capofilaName: best.candidate.ragioneSociale };
+  if (best.level === "name-only") return { status: "to-check", ...base, ...found, reason: "no-admin-on-file" };
   if (best.level === "surname") return { status: "to-check", ...base, ...found, reason: "first-name-differs" };
   return { status: contactMatches(best.candidate, claim) ? "verified" : "to-check", ...base, ...found };
+}
+
+/** Appended to the note of the domiciliazione record created from the order. */
+export function parentNote(check: ParentCheck | undefined): string {
+  if (!check) return "";
+  const declared = `capofila dichiarata «${check.declaredName}», referente ${check.declaredContact}`;
+  return check.status === "verified"
+    ? `. Domiciliazione aggiuntiva: ${declared} — verificata (nome, referente e contatti coincidono con l'anagrafica).`
+    : check.reason === "first-name-differs"
+    ? `. DA VERIFICARE — domiciliazione aggiuntiva: ${declared}; il cognome del referente coincide con quello di «${check.capofilaName}» ma il nome no. Controllare prima di confermare lo sconto.`
+    : check.reason === "no-admin-on-file"
+    ? `. DA VERIFICARE — domiciliazione aggiuntiva: ${declared}; su «${check.capofilaName}» l'amministratore non è registrato, quindi è stato confrontato solo il nome della società. Controllare prima di confermare lo sconto e completare la scheda.`
+    : `. DA VERIFICARE — domiciliazione aggiuntiva: ${declared}; nome e referente coincidono con «${check.capofilaName}», ma email/telefono dell'acquirente non coincidono con quelli in anagrafica. Controllare prima di confermare lo sconto.`;
+}
+
+/** Highlighted box of the admin copy of the confirmation email. */
+export function parentNotice(parent: ParentCheck) {
+  return parent.status === "verified"
+    ? { tone: "ok" as const, title: "Domiciliazione aggiuntiva — capofila verificata", lines: [`Capofila dichiarata: ${parent.declaredName}; referente: ${parent.declaredContact}.`, `Corrisponde a «${parent.capofilaName}» (nome, referente e contatti dell'acquirente coincidono con l'anagrafica).`] }
+    : parent.reason === "first-name-differs"
+      ? { tone: "warn" as const, title: "ATTENZIONE — domiciliazione aggiuntiva DA VERIFICARE", lines: [`Capofila dichiarata: ${parent.declaredName}; referente: ${parent.declaredContact}.`, `Il COGNOME del referente coincide con quello di «${parent.capofilaName}» ma il NOME no: potrebbe essere un'altra persona (parente, collega) o qualcuno che ha letto il registro imprese. Controlla prima di concedere lo sconto.`] }
+      : parent.reason === "no-admin-on-file"
+      ? { tone: "warn" as const, title: "ATTENZIONE — domiciliazione aggiuntiva DA VERIFICARE", lines: [`Capofila dichiarata: ${parent.declaredName}; referente: ${parent.declaredContact}.`, `Su «${parent.capofilaName}» l'amministratore non è registrato, quindi è stato confrontato solo il nome della società: controlla che il richiedente sia davvero il referente prima di concedere lo sconto e completa la scheda.`] }
+      : { tone: "warn" as const, title: "ATTENZIONE — domiciliazione aggiuntiva da verificare", lines: [`Capofila dichiarata: ${parent.declaredName}; referente: ${parent.declaredContact}.`, `Nome e referente coincidono con «${parent.capofilaName}», ma l'email e il telefono dell'acquirente NON risultano in anagrafica: controlla che il richiedente sia davvero il referente prima di concedere lo sconto (le informazioni su società e amministratore sono pubbliche nel registro imprese).`] };
 }

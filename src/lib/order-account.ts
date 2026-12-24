@@ -1,3 +1,4 @@
+import { parentNote } from "./parent-company";
 import { addMonths } from "./start-date";
 import { randomInt } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
@@ -36,17 +37,6 @@ function parentFields(snapshot: OrderSnapshot): { aggiuntiva?: boolean; capofila
   const check = snapshot.parentCheck;
   return check && check.status !== "rejected" && check.capofilaId ? { aggiuntiva: true, capofilaId: check.capofilaId } : {};
 }
-function parentNote(snapshot: OrderSnapshot): string {
-  const check = snapshot.parentCheck;
-  if (!check) return "";
-  const declared = `capofila dichiarata «${check.declaredName}», referente ${check.declaredContact}`;
-  return check.status === "verified"
-    ? `. Domiciliazione aggiuntiva: ${declared} — verificata (nome, referente e contatti coincidono con l'anagrafica).`
-    : check.reason === "first-name-differs"
-    ? `. DA VERIFICARE — domiciliazione aggiuntiva: ${declared}; il cognome del referente coincide con quello di «${check.capofilaName}» ma il nome no. Controllare prima di confermare lo sconto.`
-    : `. DA VERIFICARE — domiciliazione aggiuntiva: ${declared}; nome e referente coincidono con «${check.capofilaName}», ma email/telefono dell'acquirente non coincidono con quelli in anagrafica. Controllare prima di confermare lo sconto.`;
-}
-
 type Sharing = Pick<typeof domClients.$inferSelect, "id" | "ragioneSociale" | "areaClientiPasswordHash" | "mustChangePassword" | "note">;
 export type AccountPlan =
   | { kind: "keep"; existing: Sharing }                       // the company is already there with its access: nothing to send
@@ -116,7 +106,7 @@ export async function provisionCustomerAccount(order: OrderRow, data: RequestDat
     partitaIva: digits(data.companyVat) || null, codiceSdi: (data.companySdi || "").toUpperCase() || null, inizioDom: inizio, scadenzaDom: addMonths(inizio, data.months), prezzoRinnovo: Math.round(snapshot.quote.renewalBaseCents / 100),
     prezzoPrimoPeriodoCents, ...parent,
     stato: 0, tipologia: 0, areaClientiEmail: email, areaClientiPasswordHash: passwordHash, mustChangePassword,
-    note: `Creata automaticamente dall'ordine online ${order.publicId}${parentNote(snapshot)}`,
+    note: `Creata automaticamente dall'ordine online ${order.publicId}${parentNote(snapshot.parentCheck)}`,
   }).returning();
 
   await saveContractDraft(client, {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { companyNameScore, contactMatches, evaluateParent, samePerson, type ParentCandidate } from "@/lib/parent-company";
+import { companyNameScore, contactMatches, evaluateParent, parentNote, parentNotice, samePerson, type ParentCandidate } from "@/lib/parent-company";
 import { requestSchema } from "@/lib/request";
 import { buildConfirmationEmail } from "@/lib/order-email";
 
@@ -96,4 +96,31 @@ test("request schema: first name and surname are joined into the full name, and 
   assert.ok(parent.success && parent.data.parentContactName === "Mario Rossi");
   const missing = requestSchema.safeParse({ ...baseRequest, additionalDomiciliation: true, parentCompanyName: "Rossi Consulting", parentContactSame: false });
   assert.ok(!missing.success && missing.error.issues.some(i => i.path[0] === "parentContactName"));
+});
+
+test("capofila without an administrator on file: the company name is enough, but the order is flagged", () => {
+  const noAdmin: ParentCandidate = { ...rossi, amministratore: null, personaRif: null };
+  const claim = { companyName: "Rossi Consulting", contactName: "Luca Verdi", contactFirstName: "Luca", contactLastName: "Verdi", buyerEmail: "mario@rossi.it", buyerPhone: "+393340000000" };
+  // even with a contact on file it is never "verified": nobody's name could be checked
+  for (const candidate of [noAdmin, { ...noAdmin, amministratore: "  " }, { ...noAdmin, personaRif: "Anna Neri" }]) {
+    const check = evaluateParent(claim, [candidate, other]);
+    assert.equal(check.status, "to-check");
+    assert.equal(check.reason, "no-admin-on-file");
+    assert.equal(check.capofilaId, 7);
+  }
+  // the name must still match, and a referente person on file that does match keeps the normal outcome
+  assert.equal(evaluateParent({ ...claim, companyName: "Verdi Costruzioni" }, [noAdmin]).status, "rejected");
+  assert.equal(evaluateParent(claim, [{ ...noAdmin, personaRif: "Luca Verdi" }]).reason, undefined);
+  // a record whose administrator matches wins over a namesake without one
+  assert.equal(evaluateParent({ ...claim, contactName: "Mario Rossi", contactFirstName: "Mario", contactLastName: "Rossi" }, [{ ...noAdmin, id: 9 }, rossi]).capofilaId, 7);
+});
+
+test("capofila without an administrator on file: notices do not claim that the referente matched", () => {
+  const check = { status: "to-check" as const, reason: "no-admin-on-file" as const, declaredName: "Rossi Consulting", declaredContact: "Luca Verdi", capofilaId: 7, capofilaName: "Rossi Consulting S.r.l." };
+  const notice = parentNotice(check);
+  assert.equal(notice.tone, "warn");
+  for (const text of [notice.lines.join(" "), parentNote(check)]) {
+    assert.match(text, /amministratore non è registrato/);
+    assert.doesNotMatch(text, /referente coincidono/);
+  }
 });
