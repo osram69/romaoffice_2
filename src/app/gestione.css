@@ -69,6 +69,12 @@
 .ordini-table .ordini-company { font-weight: 700; min-width: 110px; }
 .ordini-table .ordini-new-company { display: block; font-weight: 400; font-size: 9.5px; color: #a15c00; }
 .ordini-table .gestione-btn { font-size: 10.5px; padding: 4px 7px; line-height: 1.2; }
+.ordini-buyer { background: none; border: 0; padding: 0; font: inherit; text-align: left; color: #0b5cad; text-decoration: underline; cursor: pointer; }
+.gestione-modal-box.ordini-buyer-box { max-width: 480px; }
+.ordini-buyer-data { margin: 0; }
+.ordini-buyer-data div { display: grid; grid-template-columns: 130px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid #eee; }
+.ordini-buyer-data dt { color: #666; }
+.ordini-buyer-data dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; user-select: all; }
 
 /* Dense Bootstrap-bordered look matching the legacy domiciliazioni list exactly. */
 .dom-list-table { border-collapse: collapse; table-layout: auto; font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif; }

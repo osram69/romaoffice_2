@@ -114,6 +114,7 @@ export async function provisionCustomerAccount(order: OrderRow, data: RequestDat
     societa: client.ragioneSociale, denominazioneForma: client.ragioneSociale, sedeVia: data.companyAddress, sedeCap: (data.companyCap || "").trim(), sedeCitta: (data.companyCity || "").trim(), cfRegImp: (data.companyTaxCode || "").toUpperCase(),
     piva: digits(data.companyVat), cfSocieta: (data.companyTaxCode || data.companyVat || "").toUpperCase(), pivaSocieta: digits(data.companyVat),
     repQualifica: data.representativeRole, repNome: data.representativeName, repCf: data.representativeTaxCode.toUpperCase(), repEmail: email,
+    repResVia: data.representativeResAddress || "", repResCap: data.representativeResCap || "", repResCitta: data.representativeResCity || "", repResProv: data.representativeResProv || "",
     telUrgenze: data.phone, emailScansioni: email, pec: data.companyPec, sdi: (data.companySdi || "").toUpperCase(),
   });
   return { email, password, phone: data.phone, alreadyHadAccess: Boolean(sibling), ...(sibling ? { addedCompany: true } : {}) };

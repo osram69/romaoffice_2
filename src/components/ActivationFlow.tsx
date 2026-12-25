@@ -1,4 +1,5 @@
 "use client";
+import { residenceRequired } from "@/lib/residence";
 import { startDateMin, startDatePastMonths, startDateProblem } from "@/lib/start-date";
 import Link from "next/link";
 import { BadgePercent, Check, CheckCircle2, LoaderCircle, RefreshCw, ShieldCheck, Tag } from "lucide-react";
@@ -17,6 +18,7 @@ import { PrivacyNoticeContent } from "./LegalContent";
 type FormState = {
   companyExists: boolean; companyName: string; companyVat: string; companyTaxCode: string; companyAddress: string; companyCap: string; companyCity: string; companyCountry: string; companyRegister: string; companyPec: string; companySdi: string;
   representativeFirstName: string; representativeLastName: string; representativeRole: string; representativeTaxCode: string; email: string; phone: string;
+  representativeResAddress: string; representativeResCap: string; representativeResCity: string; representativeResProv: string;
   months: number; startDate: string; newActivation: boolean; additionalDomiciliation: boolean; parentCompanyName: string; parentContactSame: boolean; parentContactFirstName: string; parentContactLastName: string; consent: boolean; website: string; termsAccepted: boolean; addons: SelectedAddon[]; addressType: AddressType;
 };
 
@@ -51,6 +53,7 @@ export function ActivationFlow({ lang, catalog: initialCatalog, initialService, 
   const [form, setForm] = useState<FormState>({
     companyExists: postal, companyName: "", companyVat: "", companyTaxCode: "", companyAddress: "", companyCap: "", companyCity: "", companyCountry: it ? "Italia" : "Italy", companyRegister: "", companyPec: "", companySdi: "",
     representativeFirstName: "", representativeLastName: "", representativeRole: it ? "Legale rappresentante" : "Legal representative", representativeTaxCode: "", email: "", phone: "",
+    representativeResAddress: "", representativeResCap: "", representativeResCity: "", representativeResProv: "",
     months: postal ? 6 : 12, startDate: "", newActivation: !postal, additionalDomiciliation: false, parentCompanyName: "", parentContactSame: true, parentContactFirstName: "", parentContactLastName: "", consent: false, website: "", termsAccepted: false, addons: [], addressType: DEFAULT_ADDRESS_TYPE,
   });
 
@@ -66,6 +69,10 @@ export function ActivationFlow({ lang, catalog: initialCatalog, initialService, 
     repTitle: it ? "Legale rappresentante / Amministratore (obbligatorio)" : "Legal representative / administrator (mandatory)",
     repFirstName: it ? "Nome" : "First name", repLastName: it ? "Cognome" : "Last name", repRole: it ? "Ruolo" : "Role",
     repTaxCode: it ? "Codice fiscale" : "Tax code", email: "Email", phone: it ? "Cellulare (per il codice SMS)" : "Mobile number (for the SMS code)",
+    resAddress: it ? "Indirizzo di residenza (via e numero civico)" : "Home address (street and number)",
+    resCap: it ? "CAP di residenza" : "Home postal code", resCity: it ? "Comune di residenza" : "Town of residence", resProv: it ? "Provincia" : "Province",
+    resHint: it ? "La residenza serve per l’eventuale fattura a tuo nome. Provincia: la sigla, ad es. RM (EE se risiedi all’estero)." : "Your home address is used if the invoice is made out to you. Province: two-letter code, e.g. RM (EE if you live outside Italy).",
+    invalidProv: it ? "Inserisci la sigla di 2 lettere (EE se estero)." : "Enter the 2-letter code (EE if abroad).",
     phoneHint: it ? "Inserisci il numero in formato internazionale, ad es. +39 333 1234567." : "Enter the number in international format, e.g. +39 333 1234567.",
     contractTitle: it ? "Contratto di domiciliazione" : "Registered office address agreement",
     duration: it ? "Durata del contratto" : "Contract duration", startDate: it ? "Data di inizio contratto" : "Contract start date",
@@ -168,6 +175,9 @@ export function ActivationFlow({ lang, catalog: initialCatalog, initialService, 
   }
   // Shown as soon as the date or the duration changes, not only on leaving the field.
   const tooShort = startDateProblem(form.startDate, { pastMonths, months: form.months }) === "expired";
+  const askResidence = residenceRequired(service, form.companyExists);
+  const validateProvField = (value: string) => /^[A-Za-z]{2}$/.test(value.trim()) ? "" : t.invalidProv;
+  const validateFilled = (value: string) => value.trim() ? "" : t.required;
   function validateCompanyNameField(value: string) { return value.trim().length < 2 ? t.required : ""; }
   function validateTaxCodeField(value: string) { return isValidTaxCode(value) ? "" : t.invalidTaxCode; }
   // The company's own tax code is mandatory for postal (always an already-existing entity) so we
@@ -193,6 +203,10 @@ export function ActivationFlow({ lang, catalog: initialCatalog, initialService, 
     const firstNameErr = validateNamePart(form.representativeFirstName); if (firstNameErr) next.representativeFirstName = firstNameErr;
     const lastNameErr = validateNamePart(form.representativeLastName); if (lastNameErr) next.representativeLastName = lastNameErr;
     const taxCodeErr = validateTaxCodeField(form.representativeTaxCode); if (taxCodeErr) next.representativeTaxCode = taxCodeErr;
+    if (askResidence) {
+      for (const key of ["representativeResAddress", "representativeResCap", "representativeResCity"] as const) { const e2 = validateFilled(form[key]); if (e2) next[key] = e2; }
+      const provErr = validateProvField(form.representativeResProv); if (provErr) next.representativeResProv = provErr;
+    }
     const emailErr = validateEmailField(form.email); if (emailErr) next.email = emailErr;
     const phoneErr = validatePhoneField(form.phone); if (phoneErr) next.phone = phoneErr;
     if (!product.tiers.some(x => x.months === form.months)) next.months = t.required;
@@ -343,6 +357,15 @@ export function ActivationFlow({ lang, catalog: initialCatalog, initialService, 
               </select></label>
               <label>{t.repTaxCode}*<input id="field-representativeTaxCode" value={form.representativeTaxCode} onChange={e => setForm({ ...form, representativeTaxCode: e.target.value.toUpperCase() })} onBlur={e => setFieldError("representativeTaxCode", validateTaxCodeField(e.target.value))} required {...aria("representativeTaxCode")} />{err("representativeTaxCode")}</label>
             </div>
+            {askResidence && <>
+              <label>{t.resAddress}*<input id="field-representativeResAddress" value={form.representativeResAddress} maxLength={240} autoComplete="street-address" onChange={e => setForm({ ...form, representativeResAddress: e.target.value })} onBlur={e => setFieldError("representativeResAddress", validateFilled(e.target.value))} {...aria("representativeResAddress")} />{err("representativeResAddress")}</label>
+              <div className="form-grid">
+                <label>{t.resCap}*<input id="field-representativeResCap" value={form.representativeResCap} maxLength={10} autoComplete="postal-code" onChange={e => setForm({ ...form, representativeResCap: e.target.value })} onBlur={e => setFieldError("representativeResCap", validateFilled(e.target.value))} {...aria("representativeResCap")} />{err("representativeResCap")}</label>
+                <label>{t.resCity}*<input id="field-representativeResCity" value={form.representativeResCity} maxLength={80} autoComplete="address-level2" onChange={e => setForm({ ...form, representativeResCity: e.target.value })} onBlur={e => setFieldError("representativeResCity", validateFilled(e.target.value))} {...aria("representativeResCity")} />{err("representativeResCity")}</label>
+              </div>
+              <label>{t.resProv}*<input id="field-representativeResProv" value={form.representativeResProv} maxLength={2} autoComplete="address-level1" onChange={e => setForm({ ...form, representativeResProv: e.target.value.toUpperCase() })} onBlur={e => setFieldError("representativeResProv", validateProvField(e.target.value))} {...aria("representativeResProv")} />{err("representativeResProv")}
+                <small className="form-note">{t.resHint}</small></label>
+            </>}
             <div className="form-grid">
               <label>{t.email}*<input type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} onBlur={e => setFieldError("email", validateEmailField(e.target.value))} autoComplete="email" {...aria("email")} />{err("email")}</label>
               <label>{t.phone}*<input type="tel" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} onBlur={e => setFieldError("phone", validatePhoneField(e.target.value))} autoComplete="tel" placeholder="+39 …" {...aria("phone")} />{err("phone")}

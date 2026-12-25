@@ -48,7 +48,8 @@ test("capofila check: verified, to-check, or rejected without saying why", () =>
 
 const baseRequest = {
   catalogVersion: "a".repeat(64), termsVersion: "a".repeat(64), termsAccepted: true, companyName: "Nuova Srl", representativeName: "luca verdi", representativeTaxCode: "RSSMRA80A01H501U",
-  email: "luca@nuova.it", phone: "+39 333 1112222", months: 12, startDate: new Date(Date.now() + 7 * 864e5).toLocaleDateString("en-CA", { timeZone: "Europe/Rome" }), consent: true,
+  email: "luca@nuova.it", phone: "+39 333 1112222", months: 12,
+  representativeResAddress: "Via Roma 1", representativeResCap: "00185", representativeResCity: "Roma", representativeResProv: "RM", startDate: new Date(Date.now() + 7 * 864e5).toLocaleDateString("en-CA", { timeZone: "Europe/Rome" }), consent: true,
 };
 test("the request needs the capofila name (and the referente if it is someone else) when additional is chosen", () => {
   assert.ok(requestSchema.safeParse({ ...baseRequest, additionalDomiciliation: false }).success);

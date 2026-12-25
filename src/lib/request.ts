@@ -1,3 +1,4 @@
+import { residenceRequired } from "./residence";
 import { startDatePastMonths, startDateProblem } from "./start-date";
 import { z } from "zod";
 import { isValidTaxCode } from "./codice-fiscale";
@@ -32,6 +33,9 @@ export const requestSchema = z.object({
   representativeFirstName: z.string().trim().max(100).transform(formatPersonName).default(""), representativeLastName: z.string().trim().max(100).transform(formatPersonName).default(""),
   representativeName: z.string().trim().max(200).transform(formatPersonName).default(""), representativeRole: z.string().trim().max(80).default(""),
   representativeTaxCode: z.string().trim().min(1).max(40).refine(isValidTaxCode, "invalid-tax-code"),
+  // Home address of the buyer, to invoice them in their own name: only asked where residenceRequired says so.
+  representativeResAddress: z.string().trim().max(240).default(""), representativeResCap: z.string().trim().max(10).default(""),
+  representativeResCity: z.string().trim().max(80).default(""), representativeResProv: z.string().trim().max(60).default("").transform(v => v.toUpperCase()),
   email: z.string().trim().email().max(254).transform(lowerEmail),
   phone: z.string().max(40).transform(normalizePhone).refine(s => /^\+[1-9]\d{7,14}$/.test(s), "invalid-phone"),
   months: z.union([z.literal(3), z.literal(6), z.literal(12), z.literal(24), z.literal(36), z.literal(48)]),
@@ -45,6 +49,12 @@ export const requestSchema = z.object({
   consent: z.literal(true), website: z.string().max(0).optional(),
 }).superRefine((v, ctx) => {
   if (fullName(v.representativeFirstName, v.representativeLastName, v.representativeName).length < 2) ctx.addIssue({ code: "custom", path: ["representativeName"], message: "name-required" });
+  if (residenceRequired(v.service, v.companyExists)) {
+    for (const key of ["representativeResAddress", "representativeResCap", "representativeResCity", "representativeResProv"] as const) {
+      // the province is the two-letter code ("EE" for a residence abroad)
+      if (key === "representativeResProv" ? !/^[A-Z]{2}$/.test(v[key]) : !v[key]) ctx.addIssue({ code: "custom", path: [key], message: "residence-required" });
+    }
+  }
   const startProblem = startDateProblem(v.startDate, { pastMonths: startDatePastMonths(v.service, v.companyExists), months: v.months });
   if (startProblem) ctx.addIssue({ code: "custom", path: ["startDate"], message: startProblem === "expired" ? "start-date-expired" : "invalid-date" });
   if (v.service === "postal" && (![6, 12].includes(v.months) || v.newActivation)) ctx.addIssue({ code: "custom", path: ["months"], message: "postal-duration-invalid" });
@@ -68,7 +78,8 @@ export const requestSchema = z.object({
 }).transform(v => {
   const rep = personParts(v.representativeFirstName, v.representativeLastName, v.representativeName);
   const parent = personParts(v.parentContactFirstName, v.parentContactLastName, v.parentContactName);
-  return { ...v, representativeFirstName: rep.firstName, representativeLastName: rep.lastName, representativeName: rep.fullName, parentContactFirstName: parent.firstName, parentContactLastName: parent.lastName, parentContactName: parent.fullName };
+  const noResidence = residenceRequired(v.service, v.companyExists) ? {} : { representativeResAddress: "", representativeResCap: "", representativeResCity: "", representativeResProv: "" };
+  return { ...v, ...noResidence, representativeFirstName: rep.firstName, representativeLastName: rep.lastName, representativeName: rep.fullName, parentContactFirstName: parent.firstName, parentContactLastName: parent.lastName, parentContactName: parent.fullName };
 });
 export type RequestData = z.infer<typeof requestSchema>;
 export const paymentMethodSchema = z.enum(["stripe", "paypal", "sumup", "bank_transfer", "on_site"]);

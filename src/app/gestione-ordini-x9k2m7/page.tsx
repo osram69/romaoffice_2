@@ -1,6 +1,9 @@
-import { desc, ilike } from "drizzle-orm";
+import { desc, ilike, like, or } from "drizzle-orm";
 import { db } from "@/db";
-import { orders } from "@/db/schema";
+import { domClients, orders } from "@/db/schema";
+import { loadContractDraft } from "@/lib/contract-draft";
+import { buyerCard, formatResidence, type ContractResidence } from "@/lib/residence";
+import { BuyerCard } from "@/components/BuyerCard";
 import { requireAdminUser } from "@/lib/staff-guards";
 import { GestioneShell } from "@/components/GestioneNav";
 import { formatEur } from "@/lib/pricing";
@@ -21,6 +24,18 @@ export default async function OrdiniPage({ searchParams }: { searchParams: Promi
   const rows = await db.select().from(orders)
     .where(q ? ilike(orders.email, `%${q.trim()}%`) : undefined)
     .orderBy(desc(orders.createdAt)).limit(50);
+
+  // Orders without a residence (placed before the form asked for it, or by an incorporated company): take the one the
+  // customer typed in the online contract of the scheda created from that order (its note carries the order id).
+  const missing = rows.filter(order => order.formData && !formatResidence(order.formData as RequestData));
+  const schede = missing.length
+    ? await db.select().from(domClients).where(or(...missing.map(order => like(domClients.note, `%${order.publicId}%`))))
+    : [];
+  const contracts = new Map<string, ContractResidence>();
+  for (const order of missing) {
+    const scheda = schede.find(c => c.note?.includes(order.publicId));
+    if (scheda) contracts.set(order.publicId, (await loadContractDraft(scheda)).data);
+  }
 
   return (
     <GestioneShell role={user.role} active="ordini" username={user.username}>
@@ -49,11 +64,12 @@ export default async function OrdiniPage({ searchParams }: { searchParams: Promi
               const data = order.formData as RequestData | null;
               const ref = data?.representativeTaxCode ? shortOrderRef(data.representativeTaxCode, order.createdAt, order.service as "legal_unit" | "postal") : order.publicId.slice(0, 8);
               const company = orderCompany(data);
+              const buyer = buyerCard(data, contracts.get(order.publicId));
               return (
                 <tr key={order.publicId}>
                   <td>{ref}</td>
                   <td className="ordini-company ordini-wrap">{company.name || "—"}{company.toBeIncorporated && <span className="ordini-new-company">da costituire</span>}</td>
-                  <td>{data?.representativeName || "—"}</td>
+                  <td>{buyer ? <BuyerCard buyer={buyer} /> : "—"}</td>
                   <td className="ordini-wrap">{order.email}</td>
                   <td>{order.service === "postal" ? "Postale" : "Sede legale"}</td>
                   <td style={{ whiteSpace: "nowrap" }}>{formatEur(order.amountCents, "it")}</td>
