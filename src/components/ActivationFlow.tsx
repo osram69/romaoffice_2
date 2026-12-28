@@ -4,7 +4,7 @@ import { startDateMin, startDatePastMonths, startDateProblem } from "@/lib/start
 import Link from "next/link";
 import { BadgePercent, Check, CheckCircle2, LoaderCircle, RefreshCw, ShieldCheck, Tag } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { copyFor, activationHref, validity, formatEur, quote, offerActive, type Catalog, type ServiceCode, type SelectedAddon, type Lang } from "@/lib/pricing";
+import { copyFor, activationHref, validity, formatEur, renewalSentence, quote, offerActive, type Catalog, type ServiceCode, type SelectedAddon, type Lang } from "@/lib/pricing";
 import { enabledPaymentMethodsList, type PaymentSettings } from "@/lib/payment-copy";
 import { isValidTaxCode } from "@/lib/codice-fiscale";
 import { codeFitsMonths, type AppliedDiscount, type Promo } from "@/lib/discount-code";
@@ -492,7 +492,7 @@ export function ActivationFlow({ lang, catalog: initialCatalog, initialService, 
             <p><span>{it ? "Imponibile" : "Net amount"}</span><b>{formatEur(priced.netCents, lang)}</b></p>
             <p><span>{it ? "IVA" : "VAT"} {product.vatBps / 100}%</span><b>{formatEur(priced.vatCents, lang)}</b></p>
             <p className="total"><span>{it ? "Totale" : "Total"}</span><b>{formatEur(priced.totalCents, lang)}</b></p>
-            <small>{it ? `Rinnovi successivi: ${formatEur(priced.renewalBaseCents, lang)} + IVA. ${validity(product, lang)}.` : `Subsequent renewals: ${formatEur(priced.renewalBaseCents, lang)} + VAT. ${validity(product, lang)}.`}</small>
+            <small>{`${renewalSentence(product, priced, lang)} ${validity(product, lang)}.`}</small>
           </div>
           {!offerActive(product) && <p className="form-note">{it ? "Le offerte promo sono scadute: vengono applicate le tariffe di listino." : "Promotional offers have expired: standard rates apply."}</p>}
         </>}

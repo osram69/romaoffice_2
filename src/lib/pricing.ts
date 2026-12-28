@@ -58,6 +58,22 @@ export function quote(product: ProductOffer, input: { months: number; newActivat
   return { service: product.code, catalogVersion: product.version, months: tier.months, listCents: tier.listCents, baseCents, offerApplied, newActivationDiscountCents, additionalDomiciliationDiscountCents, onlineDiscountCents, discountCodeCents, discountCode: code ? code.code : null, discountCodeBps: code ? code.bps : 0, serviceNetCents, addonLines, addonsCents, addressType, netCents, vatBps: product.vatBps, vatCents, totalCents: netCents + vatCents, renewalBaseCents: baseCents, newActivationEligible, additionalDomiciliationEligible, onlineDiscountApplied };
 }
 /**
+ * The renewal fee to show the customer: renewalBaseCents, less the additional-company discount when the quote has it (the
+ * only one that lasts), in whole euros like in the contract. renewalBaseCents stays the full fee stored with the scheda.
+ */
+export function renewalCents(product: Pick<ProductOffer, "additionalDiscountBps">, q: Pick<Quote, "renewalBaseCents" | "additionalDomiciliationDiscountCents">): number {
+  if (!(q.additionalDomiciliationDiscountCents > 0)) return q.renewalBaseCents;
+  return Math.round((Math.round(q.renewalBaseCents / 100) * (10000 - product.additionalDiscountBps)) / 10000) * 100;
+}
+/** "Rinnovi successivi" in one sentence: for an additional company the reduced fee holds only while the main company stays. */
+export function renewalSentence(product: Pick<ProductOffer, "additionalDiscountBps">, q: Pick<Quote, "renewalBaseCents" | "additionalDomiciliationDiscountCents">, lang: Lang): string {
+  const it = lang === "it"; const vat = it ? "+ IVA" : "+ VAT";
+  const fee = renewalCents(product, q); const full = `${formatEur(q.renewalBaseCents, lang)} ${vat}`;
+  if (fee === q.renewalBaseCents) return `${it ? "Rinnovi successivi" : "Subsequent renewals"}: ${full}.`;
+  return it ? `Rinnovi successivi: ${formatEur(fee, lang)} ${vat} solo se la società capofila resta domiciliata, altrimenti ${full}.`
+    : `Subsequent renewals: ${formatEur(fee, lang)} ${vat} only while the main company keeps its address with us, otherwise ${full}.`;
+}
+/**
  * What the contract states as the first-period fee, stored with the scheda of an online order; null = no separate fee.
  * An additional company always has it when a discount applied (its contract shows both fees), the others only on the
  * 6/12-month offer.

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { quote, type ProductOffer } from "@/lib/pricing";
+import { quote, renewalCents, renewalSentence, type ProductOffer } from "@/lib/pricing";
 
 // Offer prices of the legal-address service as quoted today (euro cents); list prices are higher.
 const product = {
@@ -28,4 +28,21 @@ test("6, 24 and 36 months renew at their offer price whatever discounts apply to
     const q = quote(product, { months, newActivation: true, additionalDomiciliation: true, onlineActivation: true })!;
     assert.equal(Math.round(q.renewalBaseCents / 100), euro, `${months} months`);
   }
+});
+
+test("the summary shows an additional company the renewal fee of its contract: only that discount is kept", () => {
+  const shown = (months: number, additionalDomiciliation: boolean) => renewalCents(product, quote(product, { months, newActivation: true, additionalDomiciliation, onlineActivation: true })!);
+  assert.equal(shown(12, true), 49500);
+  assert.equal(shown(12, false), 55000);
+  assert.equal(shown(24, true), 79200);
+  // discount switched off in the rates: full fee
+  const off = { ...product, additionalDiscountEnabled: false };
+  assert.equal(renewalCents(off, quote(off, { months: 12, additionalDomiciliation: true })!), 55000);
+});
+
+test("the reduced renewal fee is stated with its condition: the main company must stay", () => {
+  const text = (additionalDomiciliation: boolean, lang: "it" | "en") => renewalSentence(product, quote(product, { months: 12, newActivation: true, additionalDomiciliation })!, lang).replace(/\u00a0/g, " ");
+  assert.equal(text(true, "it"), "Rinnovi successivi: 495,00 € + IVA solo se la società capofila resta domiciliata, altrimenti 550,00 € + IVA.");
+  assert.equal(text(false, "it"), "Rinnovi successivi: 550,00 € + IVA.");
+  assert.match(text(true, "en"), /€495\.00 \+ VAT only while the main company .* otherwise €550\.00 \+ VAT\./);
 });

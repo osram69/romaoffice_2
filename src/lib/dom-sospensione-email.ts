@@ -53,7 +53,7 @@ const escapeHtml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g,
 const oneLine = (value: string) => value.replace(/\s+/g, " ").trim();
 
 export function sospensioneEmailSubject(client: Pick<DomClient, "ragioneSociale">): string {
-  return `Sospensione servizio di domiciliazione e ritiro corrispondenza per mancato pagamento ${oneLine(client.ragioneSociale)} - Roma Office Sharing`;
+  return `Sospensione servizi di domiciliazione per mancato pagamento ${oneLine(client.ragioneSociale)} - Roma Office Sharing`;
 }
 
 export type SospensioneEligibility = { ok: true } | { ok: false; reason: string };
@@ -84,7 +84,8 @@ export function buildSospensioneEmailHtml(client: Pick<DomClient, "ragioneSocial
   const sent = `inviato ${channel}${day ? ` in data ${shortDate(day)}` : ""}`;
   const expired = client.scadenzaDom ? `, scaduto in data <strong>${shortDate(client.scadenzaDom)}</strong>` : "";
   return `<p>${escapeHtml(greeting)}</p>
-<p>con la presente La informiamo che, non avendo ricevuto né risposta all’avviso di scadenza ${sent}, né il pagamento del rinnovo del servizio di domiciliazione sede legale per la società <strong>${escapeHtml(oneLine(client.ragioneSociale))}</strong>${expired}, il servizio di ritiro corrispondenza e domiciliazione è sospeso a partire da oggi e fino a pagamento avvenuto.</p>
+<p>con la presente La informiamo che, non avendo ricevuto né risposta all’avviso di scadenza ${sent}, né il pagamento del rinnovo del servizio di domiciliazione sede legale per la società <strong>${escapeHtml(oneLine(client.ragioneSociale))}</strong>${expired}, a partire da oggi e fino a pagamento avvenuto sono sospesi i servizi di apertura, scansione del contenuto e inoltro della corrispondenza.</p>
+<p>Finché il contratto è in vigore continueremo a ricevere la corrispondenza e gli atti giudiziari a Lei indirizzati e ad avvisarLa del loro arrivo.</p>
 <p>Qualora il pagamento non pervenga entro il <strong>${longDate(suspensionDeadline(now))}</strong>, la domiciliazione sarà considerata decaduta, con conseguente comunicazione all’Agenzia delle Entrate.</p>
 <p>Per regolarizzare la posizione o per qualsiasi chiarimento può rispondere a questa email.</p>
 <p>Cordiali saluti<br>Amministrazione Roma Office Sharing</p>`;

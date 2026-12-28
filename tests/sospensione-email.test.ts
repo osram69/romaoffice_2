@@ -28,14 +28,16 @@ test("dates are written as in the letter", () => {
 });
 
 test("the subject names the company", () => {
-  assert.equal(sospensioneEmailSubject({ ragioneSociale: "R4B  S.r.l.s." }), "Sospensione servizio di domiciliazione e ritiro corrispondenza per mancato pagamento R4B S.r.l.s. - Roma Office Sharing");
+  assert.equal(sospensioneEmailSubject({ ragioneSociale: "R4B  S.r.l.s." }), "Sospensione servizi di domiciliazione per mancato pagamento R4B S.r.l.s. - Roma Office Sharing");
 });
 
 test("the text carries the notice date, the expiry date and the deadline", () => {
   const html = buildSospensioneEmailHtml(client, monday);
   const text = html.replace(/<br\s*\/?>/g, "\n").replace(/<\/p>/g, "\n").replace(/<[^>]+>/g, "");
   assert.match(text, /^Buongiorno Sig\. Samartinaro,/);
-  assert.match(text, /La informiamo che, non avendo ricevuto né risposta all’avviso di scadenza inviato via PEC in data 3\/11\/2026, né il pagamento del rinnovo del servizio di domiciliazione sede legale per la società R4B S\.r\.l\.s\., scaduto in data 20\/11\/2026, il servizio di ritiro corrispondenza e domiciliazione è sospeso a partire da oggi e fino a pagamento avvenuto\./);
+  assert.match(text, /La informiamo che, non avendo ricevuto né risposta all’avviso di scadenza inviato via PEC in data 3\/11\/2026, né il pagamento del rinnovo del servizio di domiciliazione sede legale per la società R4B S\.r\.l\.s\., scaduto in data 20\/11\/2026, a partire da oggi e fino a pagamento avvenuto sono sospesi i servizi di apertura, scansione del contenuto e inoltro della corrispondenza\./);
+  assert.match(text, /Finché il contratto è in vigore continueremo a ricevere la corrispondenza e gli atti giudiziari a Lei indirizzati e ad avvisarLa del loro arrivo\./);
+  assert.doesNotMatch(text, /ritiro corrispondenza/);
   assert.match(text, /entro il 30 Novembre 2026, la domiciliazione sarà considerata decaduta, con conseguente comunicazione all’Agenzia delle Entrate\./);
   assert.match(text, /Cordiali saluti\nAmministrazione Roma Office Sharing\n?$/);
 });
@@ -50,7 +52,7 @@ test("the recorded day of the expiry notice is used, a typed one fills in when n
   assert.equal(noticeSentDay({ scadenzaInviataAt: null }), null);
   const unrecorded = { ...client, scadenzaInviataAt: null };
   assert.match(buildSospensioneEmailHtml(unrecorded, monday), /avviso di scadenza inviato via PEC, né il pagamento/, "no date: the sentence still reads well");
-  assert.match(buildSospensioneEmailHtml(unrecorded, monday, "2026-11-05"), /inviato via PEC in data <strong>5\/11\/2026<\/strong>/);
+  assert.match(buildSospensioneEmailHtml(unrecorded, monday, "2026-11-05"), /inviato via PEC in data 5\/11\/2026,/);
   assert.match(buildSospensioneEmailHtml(unrecorded, monday, "boh"), /inviato via PEC, né/, "a date that is not a date is ignored");
   assert.match(buildSospensioneEmailHtml({ ...unrecorded, emailPec: null }, monday), /inviato via email, né/);
 });

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
-import { bankTransfer, formatEur, copyFor, shortServiceLabel, validity, type Lang, type ProductOffer, type Quote } from "./pricing";
+import { bankTransfer, formatEur, renewalCents, copyFor, shortServiceLabel, validity, type Lang, type ProductOffer, type Quote } from "./pricing";
 import { formatCompanyAddress, type RequestData } from "./request";
 import { termsText } from "./offer-terms";
 import { OFFICE_HOURS_ADDON, addressTypeLabel, normalizeAddressType } from "./address-type";
@@ -158,7 +158,8 @@ export async function buildRequestPdf(opts: { data: RequestData; lang: Lang; sho
   if (priced) {
     // Keep the whole quotation block together: forcing a break here (rather than letting each
     // row's own ensure() trigger mid-list) avoids splitting the cost list across two pages.
-    const preventivoRows = 1 + (priced.offerApplied ? 1 : 0) + (priced.newActivationDiscountCents ? 1 : 0) + (priced.additionalDomiciliationDiscountCents ? 1 : 0) + (priced.onlineDiscountCents ? 1 : 0) + (priced.discountCodeCents ? 1 : 0) + priced.addonLines.length + 4;
+    const reducedRenewal = renewalCents(product, priced) !== priced.renewalBaseCents;
+    const preventivoRows = 1 + (reducedRenewal ? 1 : 0) + (priced.offerApplied ? 1 : 0) + (priced.newActivationDiscountCents ? 1 : 0) + (priced.additionalDomiciliationDiscountCents ? 1 : 0) + (priced.onlineDiscountCents ? 1 : 0) + (priced.discountCodeCents ? 1 : 0) + priced.addonLines.length + 4;
     writer.ensure(46 + preventivoRows * 18 + 12);
     writer.section(it ? "4. Preventivo" : "4. Quotation");
     writer.row(it ? "Tariffa di listino" : "Standard rate", `${formatEur(priced.listCents, lang)} ${it ? "+ IVA" : "+ VAT"}`);
@@ -172,7 +173,12 @@ export async function buildRequestPdf(opts: { data: RequestData; lang: Lang; sho
     writer.row(`${it ? "IVA" : "VAT"} ${product.vatBps / 100}%`, formatEur(priced.vatCents, lang));
     writer.rule();
     writer.row(it ? "TOTALE" : "TOTAL", formatEur(priced.totalCents, lang), true);
-    writer.row(it ? "Rinnovi successivi" : "Subsequent renewals", `${formatEur(priced.renewalBaseCents, lang)} ${it ? "+ IVA" : "+ VAT"}`);
+    // An additional company renews at the reduced fee only while its main company stays: both fees are stated.
+    const fullRenewal = `${formatEur(priced.renewalBaseCents, lang)} ${it ? "+ IVA" : "+ VAT"}`;
+    if (reducedRenewal) {
+      writer.row(it ? "Rinnovi successivi, solo se la società capofila resta domiciliata" : "Subsequent renewals, only while the main company stays", `${formatEur(renewalCents(product, priced), lang)} ${it ? "+ IVA" : "+ VAT"}`);
+      writer.row(it ? "Rinnovi successivi, se la capofila non è più domiciliata" : "Subsequent renewals, if the main company leaves", fullRenewal);
+    } else writer.row(it ? "Rinnovi successivi" : "Subsequent renewals", fullRenewal);
   }
 
   writer.section(it ? "5. Pagamento" : "5. Payment");
