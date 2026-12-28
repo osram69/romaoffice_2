@@ -56,11 +56,11 @@ function Faq({ lang, postal }: { lang: Lang; postal: boolean }) {
   ];
   const legal: [string, string][] = it ? [
     ["Qual è la differenza tra sede legale primaria, sede secondaria e unità locale?", "La sede legale primaria è l'indirizzo ufficiale di una società nuova o che si trasferisce; la sede secondaria è una seconda sede legale formale per una società già esistente altrove; l'unità locale è un punto operativo (utile ad esempio per una gara d'appalto) e presuppone un'attività reale sul posto — per questo, a differenza delle prime due, ha senso solo abbinata a ore di ufficio effettivamente utilizzabili (vedi il servizio opzionale sopra)."],
-    ["Posso disdire quando voglio?", "Puoi recedere con un preavviso di 30 giorni rispetto alla scadenza naturale del contratto, tramite PEC o raccomandata A/R. I canoni già versati non vengono restituiti per il periodo non goduto."],
+    ["Posso disdire quando voglio?", "Puoi dare disdetta entro la data di scadenza del contratto, tramite PEC o raccomandata A/R (per i contratti già firmati vale il termine scritto nel contratto). I canoni già versati non vengono restituiti per il periodo non goduto."],
     ["La domiciliazione include l'accesso fisico a un ufficio?", "No: il servizio è di solo recapito e gestione della corrispondenza. Per lavorare in sede o ricevere clienti puoi aggiungere l'ufficio temporaneo attrezzato come servizio opzionale."],
   ] : [
     ["What's the difference between a primary registered office, a secondary office and a local unit?", "A primary registered office is the official address for a new or relocating company; a secondary office is a second formal registered address for a company already established elsewhere; a local unit is an operating location (useful, for example, to bid for a public tender) and presumes genuine on-site activity — unlike the first two, it only makes sense paired with usable office hours (see the optional service above)."],
-    ["Can I cancel whenever I want?", "You can give notice 30 days before the agreement's natural expiry, by certified email (PEC) or registered post. Fees already paid are not refunded for the unused period."],
+    ["Can I cancel whenever I want?", "You can give notice up to the agreement's expiry date, by certified email (PEC) or registered post (for agreements already signed, the notice period written in the agreement applies). Fees already paid are not refunded for the unused period."],
     ["Does the service include physical access to an office?", "No: this is a mail-handling and correspondence service only. To work on site or receive clients, you can add the equipped temporary office as an optional service."],
   ];
   const postalOnly: [string, string][] = it ? [

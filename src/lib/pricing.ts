@@ -57,6 +57,14 @@ export function quote(product: ProductOffer, input: { months: number; newActivat
   const netCents = serviceNetCents + addonsCents; const vatCents = Math.round(netCents * product.vatBps / 10000);
   return { service: product.code, catalogVersion: product.version, months: tier.months, listCents: tier.listCents, baseCents, offerApplied, newActivationDiscountCents, additionalDomiciliationDiscountCents, onlineDiscountCents, discountCodeCents, discountCode: code ? code.code : null, discountCodeBps: code ? code.bps : 0, serviceNetCents, addonLines, addonsCents, addressType, netCents, vatBps: product.vatBps, vatCents, totalCents: netCents + vatCents, renewalBaseCents: baseCents, newActivationEligible, additionalDomiciliationEligible, onlineDiscountApplied };
 }
+/**
+ * What the contract states as the first-period fee, stored with the scheda of an online order; null = no separate fee.
+ * An additional company always has it when a discount applied (its contract shows both fees), the others only on the
+ * 6/12-month offer.
+ */
+export function firstPeriodCents(q: Pick<Quote, "offerApplied" | "months" | "serviceNetCents" | "renewalBaseCents">, additional: boolean): number | null {
+  return q.serviceNetCents < q.renewalBaseCents && (additional || (q.offerApplied && [6, 12].includes(q.months))) ? q.serviceNetCents : null;
+}
 export function formatEur(cents: number, lang: Lang = "it") { return new Intl.NumberFormat(lang === "it" ? "it-IT" : "en-GB", { style: "currency", currency: "EUR" }).format(cents / 100); }
 export function monthlyEquivalent(cents: number, months: number, lang: Lang = "it") { return formatEur(Math.round(cents / months), lang); }
 export function renewalNote(product: ProductOffer, lang: Lang) {

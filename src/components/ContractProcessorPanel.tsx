@@ -583,7 +583,7 @@ export function ContractProcessorPanel({ clientId, file, onClose, onUploaded, cl
                   {clauseCheck.report?.noText && <div style={{ color: "#8a5a00", fontWeight: 600 }}>Questo PDF non contiene testo selezionabile (probabilmente è una scansione): le clausole non si possono confrontare. Controllale a vista, oppure chiedi il PDF esportato direttamente da Word.</div>}
                   {clauseCheck.report && !clauseCheck.report.noText && (() => {
                     const r = clauseCheck.report;
-                    const label = r.template === "aggiuntiva" ? "modello “aggiuntiva”" : "modello standard";
+                    const label = `${r.template.startsWith("aggiuntiva") ? "modello “aggiuntiva”" : "modello standard"}${r.template.endsWith("Precedente") ? " precedente (in uso fino a dicembre 2026)" : ""}`;
                     return (
                       <>
                         <div style={{ fontWeight: 700, color: r.findings.length ? "#b02a37" : "#176b43" }}>
@@ -591,7 +591,7 @@ export function ContractProcessorPanel({ clientId, file, onClose, onUploaded, cl
                             ? `Trovate ${r.findings.length + r.truncated} differenze rispetto al ${label} (${r.ok} blocchi su ${r.total} identici)`
                             : `Clausole identiche al ${label}: ${r.ok} blocchi di testo verificati su ${r.total}`}
                         </div>
-                        <div style={{ color: "#666", margin: "2px 0 8px" }}>Confrontati i punti da 1 a 20 e l’accettazione ex art. 1341. Non sono controllati i dati delle parti, il canone (punto 9), la decorrenza e la durata (punto 10), le firme e gli allegati.</div>
+                        <div style={{ color: "#666", margin: "2px 0 8px" }}>Confrontati tutti i punti del contratto e l’accettazione ex art. 1341. Non sono controllati i dati delle parti, i canoni (punto 9), la decorrenza e la durata (punto 10), le firme e gli allegati.</div>
                         {r.findings.map((f, i) => (
                           <div key={i} style={{ borderTop: "1px solid #eee", padding: "8px 0" }}>
                             <div style={{ fontWeight: 700 }}>

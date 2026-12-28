@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { domClients, domContractDrafts } from "@/db/schema";
+import { domClients, domContractDrafts, serviceCatalog } from "@/db/schema";
 import { decryptBytes, encryptBytes } from "./dom-archive";
+import { renewalFeeFor } from "./dom-scadenza-email";
 import { contractDataSchema, emptyContract, isPartitaIva, type ContractData } from "./contract-data";
 
 type DomClient = typeof domClients.$inferSelect;
@@ -9,9 +10,10 @@ type DomClient = typeof domClients.$inferSelect;
 /**
  * Economic conditions printed on page 4 come from the domiciliazione record set up by reception
  * (start/end dates and the "prezzo rinnovo" used as the yearly fee) — the customer cannot edit them,
- * and a missing value blocks the online contract until reception fills it in.
+ * and a missing value blocks the online contract until reception fills it in. An "aggiuntiva" company renews with the
+ * additional-domiciliation discount (additionalBps), like in the expiry notice.
  */
-export function conditionsFrom(client: DomClient): { ready: boolean; durataMesi: number; canoneEuro: number; canonePrimoEuro: number; dataInizio: string } {
+export function conditionsFrom(client: Pick<DomClient, "inizioDom" | "scadenzaDom" | "prezzoRinnovo" | "prezzoPrimoPeriodoCents" | "aggiuntiva">, additionalBps = 0): { ready: boolean; durataMesi: number; canoneEuro: number; canonePrimoEuro: number; canoneRinnovoEuro: number; dataInizio: string } {
   const inizio = client.inizioDom || "";
   const fine = client.scadenzaDom || "";
   let mesi = 0;
@@ -22,7 +24,15 @@ export function conditionsFrom(client: DomClient): { ready: boolean; durataMesi:
   }
   const canoneEuro = client.prezzoRinnovo ?? 0;
   const canonePrimoEuro = (client.prezzoPrimoPeriodoCents ?? 0) / 100;
-  return { ready: Boolean(inizio && mesi >= 1 && mesi <= 120 && canoneEuro > 0), durataMesi: mesi, canoneEuro, canonePrimoEuro, dataInizio: inizio };
+  const canoneRinnovoEuro = renewalFeeFor(canoneEuro, client.aggiuntiva ? additionalBps : 0) ?? canoneEuro;
+  return { ready: Boolean(inizio && mesi >= 1 && mesi <= 120 && canoneEuro > 0), durataMesi: mesi, canoneEuro, canonePrimoEuro, canoneRinnovoEuro, dataInizio: inizio };
+}
+
+/** The additional-domiciliation discount in force (basis points), read only for the companies it concerns. */
+async function additionalBpsFor(client: DomClient): Promise<number> {
+  if (!client.aggiuntiva) return 0;
+  const [row] = await db.select({ bps: serviceCatalog.additionalDiscountBps, enabled: serviceCatalog.additionalDiscountEnabled }).from(serviceCatalog).where(eq(serviceCatalog.code, "legal_unit")).limit(1);
+  return row?.enabled ? row.bps : 0;
 }
 
 /** Starting values taken from what reception (or the online order) already knows about the company. */
@@ -35,9 +45,9 @@ function prefillFrom(client: DomClient): Partial<ContractData> {
   };
 }
 
-function applyConditions(data: ContractData, client: DomClient): ContractData {
-  const c = conditionsFrom(client);
-  return { ...data, durataMesi: c.durataMesi || data.durataMesi, canoneEuro: c.canoneEuro, canonePrimoEuro: c.canonePrimoEuro, dataInizio: c.dataInizio, aggiuntiva: Boolean(client.aggiuntiva) };
+function applyConditions(data: ContractData, client: DomClient, additionalBps: number): ContractData {
+  const c = conditionsFrom(client, additionalBps);
+  return { ...data, durataMesi: c.durataMesi || data.durataMesi, canoneEuro: c.canoneEuro, canonePrimoEuro: c.canonePrimoEuro, canoneRinnovoEuro: c.canoneRinnovoEuro, dataInizio: c.dataInizio, aggiuntiva: Boolean(client.aggiuntiva) };
 }
 
 export async function loadContractDraft(client: DomClient) {
@@ -52,14 +62,14 @@ export async function loadContractDraft(client: DomClient) {
   }
   if (!saved) data = { ...data, ...prefillFrom(client) };
   return {
-    data: applyConditions(data, client), conditionsReady: conditionsFrom(client).ready, saved,
+    data: applyConditions(data, client, await additionalBpsFor(client)), conditionsReady: conditionsFrom(client).ready, saved,
     completedAt: row?.completedAt ?? null, signedAt: client.contrattoClienteAt ?? null, adminDocAt: client.docAmmClienteAt ?? null,
   };
 }
 
 export async function saveContractDraft(client: DomClient, input: unknown) {
   const parsed = contractDataSchema.parse(input);
-  const data = applyConditions(parsed as ContractData, client);
+  const data = applyConditions(parsed as ContractData, client, await additionalBpsFor(client));
   const dataEnc = encryptBytes(Buffer.from(JSON.stringify(data), "utf8"));
   // Editing the answers after the PDF was generated invalidates that "completed" mark.
   await db.insert(domContractDrafts).values({ domClientId: client.id, dataEnc, completedAt: null })

@@ -3,8 +3,8 @@
  *
  * The contract we send is a Word file; the customer returns a PDF. The text of that PDF is compared with the text of the
  * contract template (the same PDFs the online wizard fills in, in src/assets/contract). What is compared is the body of
- * the contract: clauses 1 to 20 and the line accepting the clauses under art. 1341 c.c. The parts that legitimately change
- * from customer to customer are left out: the parties' data before clause 1, the fee in clause 9, the start date and
+ * the contract: all the clauses and the line accepting the clauses under art. 1341 c.c. The parts that legitimately change
+ * from customer to customer are left out: the parties' data before clause 1, the fees in clause 9, the start date and
  * duration in clause 10, the signatures, and the annexes.
  *
  * The comparison ignores everything that is not a letter or a digit (spaces, line breaks, hyphenation, quotes), so only
@@ -13,12 +13,15 @@
  */
 // gap: the chunk starts a segment, so what precedes it in the contract is not compared (customer data, fee, dates).
 export type RefChunk = { section: string; label: string | null; text: string; gap?: true };
-export type ReferenceSet = { standard: RefChunk[]; aggiuntiva: RefChunk[] };
+// The "Precedente" ones are the 20-clause contracts in use until December 2026: copies signed on them still come back.
+export const TEMPLATES = ["standard", "aggiuntiva", "standardPrecedente", "aggiuntivaPrecedente"] as const;
+export type TemplateName = (typeof TEMPLATES)[number];
+export type ReferenceSet = Record<TemplateName, RefChunk[]>;
 export type DiffPart = { kind: "same" | "del" | "add"; text: string };
 export type Finding = { kind: "changed" | "missing" | "inserted"; section: string; label: string | null; reference: string; found: string; diff: DiffPart[] };
 export type CheckReport =
   | { noText: true; chars: number }
-  | { noText: false; template: "standard" | "aggiuntiva"; total: number; ok: number; findings: Finding[]; truncated: number };
+  | { noText: false; template: TemplateName; total: number; ok: number; findings: Finding[]; truncated: number };
 
 const CHUNK_WORDS = 30;
 const MIN_INSERT_CHARS = 12;
@@ -67,11 +70,12 @@ export function buildReferenceChunks(rawText: string): RefChunk[] {
   if (start < 0 || letto < start) throw new Error("Struttura del contratto non riconosciuta (da 1. ELEZIONE DI DOMICILIO a Letto approvato e sottoscritto)");
   let body = text.slice(start, letto);
   const tail = art1341 > letto ? text.slice(art1341).replace(/(Timbro e firma CLIENTE)[\s\S]*$/, "$1") : "";
-  // Fee (clause 9) and start date / duration (clause 10) are customer-specific: skip from the heading to the first fixed sentence.
-  const cuts: [RegExp, RegExp][] = [[/9\.\s*CANONE/, /I pagamenti andranno effettuati/], [/10\.\s*DURATA/, /Il servizio si intenderà tacitamente/]];
+  // Fees (clause 9) and start date / duration (clause 10) are customer-specific: skip from the heading, or from the renewal
+  // sentence (missing in the previous contracts), to the first fixed sentence.
+  const cuts: [RegExp, RegExp, "optional"?][] = [[/9\.\s*CANONE/, /I pagamenti andranno effettuati/], [/Alla scadenza, il canone di rinnovo per lo stesso periodo è di/, /salvo diversa misura comunicata/, "optional"], [/10\.\s*DURATA/, /Il servizio si intenderà tacitamente/]];
   const segments: string[] = [];
-  for (const [heading, resume] of cuts) {
-    const h = heading.exec(body); if (!h) throw new Error(`Titolo non trovato: ${heading}`);
+  for (const [heading, resume, optional] of cuts) {
+    const h = heading.exec(body); if (!h && optional) continue; if (!h) throw new Error(`Titolo non trovato: ${heading}`);
     const afterHeading = h.index + h[0].length;
     const r = resume.exec(body.slice(afterHeading)); if (!r) throw new Error(`Testo fisso non trovato: ${resume}`);
     segments.push(body.slice(0, afterHeading)); body = body.slice(afterHeading + r.index);
@@ -191,11 +195,11 @@ function checkAgainst(chunks: RefChunk[], m: Mapped) {
   return { ok, findings };
 }
 
-/** Compares the returned contract's text with both templates and reports against the closer one. */
+/** Compares the returned contract's text with every template and reports against the closer one. */
 export function checkContract(reference: ReferenceSet, uploadedText: string): CheckReport {
   const m = mapUpload(uploadedText);
   if (m.n.length < MIN_TEXT_CHARS) return { noText: true, chars: m.n.length };
-  const runs = (["standard", "aggiuntiva"] as const).map(template => ({ template, ...checkAgainst(reference[template], m) }));
+  const runs = TEMPLATES.map(template => ({ template, ...checkAgainst(reference[template], m) }));
   const best = runs.reduce((a, b) => (b.ok > a.ok ? b : a));
   return { noText: false, template: best.template, total: reference[best.template].length, ok: best.ok, findings: best.findings.slice(0, MAX_FINDINGS), truncated: Math.max(0, best.findings.length - MAX_FINDINGS) };
 }
