@@ -10,7 +10,6 @@ export const contact = {
   address: "Via Venti Settembre, 118 int.1 - 00187 - Roma",
   phone: "+39 06 21.11.6268",
   phoneHref: "+390621116268",
-  fax: "+39 06 56.56.6783",
   email: "info@romaofficesharing.it",
   pec: "cubeng@pec.it",
 };

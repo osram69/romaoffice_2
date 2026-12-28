@@ -6,6 +6,7 @@ import { readyOrder } from "./order-access";
 import { CustomerError } from "./customer-auth";
 import { copyFor, shortServiceLabel } from "./pricing";
 import { serviceCode, shortOrderRef } from "./order-ref";
+import { paymentDescription } from "./payment-description";
 import { createPaymentSession, providerConfigured, type ProviderKey } from "./payments";
 import { getProviderTestModes, paymentMethodEnabled } from "./payment-settings";
 export async function checkoutOrder(req: NextRequest, orderId: string, provider: ProviderKey) {
@@ -30,7 +31,7 @@ export async function checkoutOrder(req: NextRequest, orderId: string, provider:
     // The practice number comes first so it survives any truncation on the provider's side and lets the
     // payment be matched to the order from the SumUp/Stripe/PayPal transaction list.
     const practiceRef = shortOrderRef(data.representativeTaxCode, order.createdAt, snapshot.product.code);
-    const description = `${practiceRef} — ${shortServiceLabel(snapshot.product.code, data.lang, data.addressType)} — ${copy.months(order.durationMonths)} — ${data.representativeName} (CF ${data.representativeTaxCode})`;
+    const description = paymentDescription({ practiceRef, companyName: data.companyName, serviceLabel: shortServiceLabel(snapshot.product.code, data.lang, data.addressType), months: copy.months(order.durationMonths), buyerName: data.representativeName, taxCode: data.representativeTaxCode, lang: data.lang });
     // What the provider's transaction list shows: what was bought (DSL / DP), buyer's codice fiscale, practice number.
     const transactionLabel = `${serviceCode(snapshot.product.code)} — CF ${data.representativeTaxCode} — ${practiceRef}`;
     const session = await createPaymentSession({ provider, service: snapshot.product.code, orderId, lang: data.lang, origin, email: order.email, totalCents: order.amountCents, description, transactionLabel, testMode });
