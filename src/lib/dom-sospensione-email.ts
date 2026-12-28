@@ -86,7 +86,7 @@ export function buildSospensioneEmailHtml(client: Pick<DomClient, "ragioneSocial
   return `<p>${escapeHtml(greeting)}</p>
 <p>con la presente La informiamo che, non avendo ricevuto né risposta all’avviso di scadenza ${sent}, né il pagamento del rinnovo del servizio di domiciliazione sede legale per la società <strong>${escapeHtml(oneLine(client.ragioneSociale))}</strong>${expired}, a partire da oggi e fino a pagamento avvenuto sono sospesi i servizi di apertura, scansione del contenuto e inoltro della corrispondenza.</p>
 <p>Finché il contratto è in vigore continueremo a ricevere la corrispondenza e gli atti giudiziari a Lei indirizzati e ad avvisarLa del loro arrivo.</p>
-<p>Qualora il pagamento non pervenga entro il <strong>${longDate(suspensionDeadline(now))}</strong>, la domiciliazione sarà considerata decaduta, con conseguente comunicazione all’Agenzia delle Entrate.</p>
+<p>La invitiamo a effettuare il pagamento entro il <strong>${longDate(suspensionDeadline(now))}</strong>. In mancanza, trascorsi 30 giorni dal termine di pagamento previsto dal contratto, potremo risolvere il contratto e revocare l’autorizzazione all’uso dell’indirizzo, dandone comunicazione all’Agenzia delle Entrate.</p>
 <p>Per regolarizzare la posizione o per qualsiasi chiarimento può rispondere a questa email.</p>
 <p>Cordiali saluti<br>Amministrazione Roma Office Sharing</p>`;
 }

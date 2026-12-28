@@ -38,7 +38,8 @@ test("the text carries the notice date, the expiry date and the deadline", () =>
   assert.match(text, /La informiamo che, non avendo ricevuto né risposta all’avviso di scadenza inviato via PEC in data 3\/11\/2026, né il pagamento del rinnovo del servizio di domiciliazione sede legale per la società R4B S\.r\.l\.s\., scaduto in data 20\/11\/2026, a partire da oggi e fino a pagamento avvenuto sono sospesi i servizi di apertura, scansione del contenuto e inoltro della corrispondenza\./);
   assert.match(text, /Finché il contratto è in vigore continueremo a ricevere la corrispondenza e gli atti giudiziari a Lei indirizzati e ad avvisarLa del loro arrivo\./);
   assert.doesNotMatch(text, /ritiro corrispondenza/);
-  assert.match(text, /entro il 30 Novembre 2026, la domiciliazione sarà considerata decaduta, con conseguente comunicazione all’Agenzia delle Entrate\./);
+  assert.match(text, /La invitiamo a effettuare il pagamento entro il 30 Novembre 2026\. In mancanza, trascorsi 30 giorni dal termine di pagamento previsto dal contratto, potremo risolvere il contratto e revocare l’autorizzazione all’uso dell’indirizzo, dandone comunicazione all’Agenzia delle Entrate\./);
+  assert.doesNotMatch(text, /decaduta/);
   assert.match(text, /Cordiali saluti\nAmministrazione Roma Office Sharing\n?$/);
 });
 
